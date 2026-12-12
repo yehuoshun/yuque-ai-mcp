@@ -56,7 +56,20 @@ function isAuthorized(req: import("http").IncomingMessage, url: URL): boolean {
 const transports = new Map<string, SSEServerTransport>();
 
 const httpServer = createServer(async (req, res) => {
-  const url = new URL(req.url || "/", `http://localhost:${PORT}`);
+  // 请求级异常隔离：Node 原生 HTTP 解析器会把非法 request-target（如 "http://["）
+  // 原样交给处理器，new URL 对它抛 ERR_INVALID_URL；鉴权后的 connect/handlePostMessage
+  // 也可能 reject。这些单请求异常一旦冒泡成 unhandledRejection，就会被进程级兜底
+  // 当成致命错误杀进程——未授权方发一条畸形请求即可打挂整个服务（DoS）。
+  // 因此整个处理器体包 try/catch：URL 解析失败返 400，其余异常返 500，绝不上抛。
+  try {
+    let url: URL;
+    try {
+      url = new URL(req.url || "/", `http://localhost:${PORT}`);
+    } catch {
+      res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Bad Request");
+      return;
+    }
 
   // CORS：只对显式配置的来源回显，其余不返回任何 ACAO 头
   const origin = req.headers.origin;
@@ -126,8 +139,16 @@ const httpServer = createServer(async (req, res) => {
     return;
   }
 
-  res.writeHead(404);
-  res.end("Not Found");
+    res.writeHead(404);
+    res.end("Not Found");
+  } catch (err) {
+    // 单请求异常只影响该请求：记日志、尽力回 500，绝不升级为进程退出
+    console.error("请求处理异常:", err);
+    if (!res.headersSent) {
+      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+    }
+    res.end("Internal Server Error");
+  }
 });
 
 const server = httpServer.listen(PORT, HOST, () => {
