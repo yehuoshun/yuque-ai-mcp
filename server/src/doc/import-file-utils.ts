@@ -82,6 +82,29 @@ async function uploadToCdn(
   }
 }
 
+/**
+ * 取当前登录用户 id，作为上传接口的 attachable_id。
+ * 以前失败时被静默置空继续上传：URL 里出现 `attachable_id=`，排查时看不出
+ * 真正的根因（是 /user 没取到，还是上传接口本身报错），所以这里把失败原样返回。
+ */
+async function fetchUserIdForUpload(): Promise<{ ok: true; userId: string } | { ok: false; error: string }> {
+  try {
+    const userData = await apiGet("/user", undefined, "Get user for upload");
+    if (isErrorResult(userData)) {
+      const detail = JSON.stringify(userData.content?.[0]?.text ?? userData).slice(0, 200);
+      return { ok: false, error: `获取用户信息失败（上传需要 user_id）: ${detail}` };
+    }
+    const id = (userData as { data?: { id?: unknown } }).data?.id;
+    if (id === undefined || id === null || id === "") {
+      // 以前 String(undefined) 会得到字符串 "undefined"，被当成合法 id 拼进 URL
+      return { ok: false, error: "获取用户信息失败（上传需要 user_id）: 响应里没有 data.id" };
+    }
+    return { ok: true, userId: String(id) };
+  } catch (err) {
+    return { ok: false, error: `获取用户信息失败（上传需要 user_id）: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
 /** 上传图片（type=image） */
 export function uploadImage(
   filePath: string,
@@ -373,14 +396,12 @@ export async function processAssets(
       return [{ original: "", type: "error", error: "upload_assets 模式需要配置 Cookie 和 ctoken" }];
     }
 
-    // 获取 user_id
-    let userId = "";
-    try {
-      const userData = await apiGet("/user", undefined, "Get user for upload");
-      if (!isErrorResult(userData)) {
-        userId = String((userData as { data: { id: number } }).data.id);
-      }
-    } catch { /* 继续 */ }
+    // 获取 user_id（失败就不再继续上传：以前静默置空后 attachable_id 空值混进上传 URL，根因被吞）
+    const userIdResult = await fetchUserIdForUpload();
+    if (!userIdResult.ok) {
+      return [{ original: "", type: "error", error: userIdResult.error }];
+    }
+    const userId = userIdResult.userId;
 
     for (const ref of refs) {
       if (ref.error) {
@@ -440,13 +461,13 @@ export async function processAssets(
             continue;
           }
           if (embedUserId === null) {
-            embedUserId = "";
-            try {
-              const userData = await apiGet("/user", undefined, "Get user for embed image upload");
-              if (!isErrorResult(userData)) {
-                embedUserId = String((userData as { data: { id: number } }).data.id);
-              }
-            } catch { /* 用空 user_id 继续，上传接口会明确报错 */ }
+            const fetched = await fetchUserIdForUpload();
+            if (!fetched.ok) {
+              // 以前这里吞错后用空 user_id 继续，上传 URL 的 attachable_id 为空，难以定位根因
+              results.push({ original: ref.originalPath, type: "image", error: fetched.error });
+              continue;
+            }
+            embedUserId = fetched.userId;
           }
           const uploaded = await uploadImage(ref.absolutePath, cookie, ctoken, embedUserId);
           results.push(uploaded.ok
