@@ -262,6 +262,9 @@ for i, slide in enumerate(prs.slides, 1):
 
 // ─── 引用提取 ──────────────────────────────────────────
 
+/** 图片扩展名集合（模块级，避免每次循环重建） */
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".ico"]);
+
 /**
  * 把 Markdown 里的本地引用解析成绝对路径，并强制限制在 baseDir 内。
  * 逃出基准目录（../、外部绝对路径、Windows 盘符路径）一律返回空串，由调用方标记失败。
@@ -312,8 +315,7 @@ export function extractLocalRefs(md: string, baseDir: string): AssetRef[] {
     const ext = extname(rawPath).toLowerCase();
 
     // 判断是图片还是附件
-    const imageExts = new Set([".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".ico"]);
-    const type = imageExts.has(ext) ? "image" : "attachment";
+    const type = IMAGE_EXTS.has(ext) ? "image" : "attachment";
 
     refs.push({
       originalPath: rawPath,

@@ -12,6 +12,9 @@ import { handleApiError } from "./errors.js";
 /** 最大重试次数 */
 const MAX_RETRIES = 3;
 
+/** 统一 User-Agent */
+export const USER_AGENT = "Mozilla/5.0 (compatible; YuqueMCP/1.0; +https://github.com/yehuoshun/yuque-ai-mcp)";
+
 /** 基延迟（ms） */
 const BASE_DELAY = 1000;
 

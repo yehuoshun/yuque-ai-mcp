@@ -71,8 +71,11 @@ export const docBatchGet: McpTool = {
     }
 
     // 并发获取，复用 formatDoc + wrapResult（与其他 doc 工具统一管道）
-    const results = await Promise.all(
-      ids.map(async (id) => {
+    type FetchResult =
+      | { id: string | number; ok: true; data: string }
+      | { id: string | number; error: true; detail: unknown };
+    const results: FetchResult[] = await Promise.all(
+      ids.map(async (id): Promise<FetchResult> => {
         try {
           const data = await apiGet(
             `/repos/${bookId}/docs/${encodeURIComponent(String(id))}`,
@@ -92,11 +95,11 @@ export const docBatchGet: McpTool = {
     const errors: Array<{ id: string | number; detail: unknown }> = [];
 
     for (const r of results) {
-      if (r.error) {
-        errors.push({ id: r.id as string | number, detail: (r as any).detail });
+      if ("error" in r) {
+        errors.push({ id: r.id, detail: r.detail });
       } else if (r.ok && r.data) {
         // wrapResult 返回的是 JSON 字符串，直接塞进响应会被外层 stringify 二次转义
-        const payload = (r as { data: unknown }).data;
+        const payload = r.data;
         output[String(r.id)] = typeof payload === "string" ? JSON.parse(payload) : payload;
       }
     }

@@ -80,6 +80,15 @@ export function optId(value: unknown, name: string): ErrorResult | null {
   return reqId(value, name);
 }
 
+/** 非负整数（允许 0），用于 offset 等分页参数 */
+export function nonNegativeInt(value: unknown, name: string): ErrorResult | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    return fail(`${name} 必须是非负整数`, `${name} must be a non-negative integer`);
+  }
+  return null;
+}
+
 /** 宽松 ID：number 或非空字符串都接受（接口既收数字 id 又收 slug/namespace 时用） */
 export function reqIdLike(value: unknown, name: string): ErrorResult | null {
   if (value === undefined || value === null)

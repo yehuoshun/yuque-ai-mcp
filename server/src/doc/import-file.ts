@@ -106,7 +106,6 @@ export const docImportFile: McpTool = {
     const title = (args?.title as string) || basename(filePath).replace(/\.[^.]+$/, "") || "无标题";
 
     // 解析 paths
-    // 解析 paths
     let paths: string[];
     const pathsResult = idsArgToArray(args?.paths);
     if (Array.isArray(pathsResult)) {
@@ -152,11 +151,11 @@ export const docImportFile: McpTool = {
     const refs = extractLocalRefs(body, dirname(filePath));
     const assetResults = await processAssets(mode, refs, bookId, cfg);
 
-    // processAssets 整批失败时透传真实原因：只有确实是缺 Cookie/ctoken 才报 NO_COOKIE，
-    // 文件不存在、路径越界、格式不支持等一律按 ASSET_ERROR 返回，避免把排障方向带偏。
+    // processAssets 整批失败时透传真实原因：缺 Cookie/ctoken 是确定性前置条件，
+    // 不需要靠文本匹配错误消息来判断，直接查配置即可。
     if (assetResults.length === 1 && assetResults[0].type === "error") {
       const detail = assetResults[0].error || "资源处理失败";
-      const needCookie = /cookie|ctoken/i.test(detail);
+      const needCookie = !cfg.cookie || !cfg.ctoken;
       return {
         content: [{ type: "text" as const, text: JSON.stringify({
           error: needCookie ? "NO_COOKIE" : "ASSET_ERROR",

@@ -7,7 +7,7 @@
 
 import type { McpTool } from "../common/types.js";
 import { apiGet } from "../common/api-client.js";
-import { requiredString, positiveInt, maxValue, optionalBoolean, optionalString } from "../common/validate.js";
+import { requiredString, positiveInt, maxValue, optionalBoolean, optionalString, nonNegativeInt } from "../common/validate.js";
 import { formatDocSummary, handleApiCall } from "../common/format.js";
 
 
@@ -35,6 +35,7 @@ export const docList: McpTool = {
       || positiveInt(args?.limit, "limit")
       || maxValue(args?.limit, "limit", 100)
       || optionalBoolean(args?.deleted, "deleted")
+      || nonNegativeInt(args?.offset, "offset")
       || optionalString(args?.changed_at_gte, "changed_at_gte")
       || optionalBoolean(args?.raw, "raw");
     if (__v) return __v;

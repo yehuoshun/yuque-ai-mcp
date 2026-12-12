@@ -107,7 +107,6 @@ export const docCopySingle: McpTool = {
             total: 1,
             success: 1,
             failed: 0,
-            toc: "skipped（paths 为空，复制到知识库根目录）",
           }, null, 2),
         }],
       };

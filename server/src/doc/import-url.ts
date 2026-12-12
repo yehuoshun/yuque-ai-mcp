@@ -7,7 +7,7 @@
  */
 
 import type { McpTool } from "../common/types.js";
-import { fetchWithRetry } from "../common/api-client.js";
+import { fetchWithRetry, USER_AGENT } from "../common/api-client.js";
 import { requiredString, check, idsArgToArray } from "../common/validate.js";
 import { appendSourceLink } from "../common/copy-common.js";
 import { createDocUnderPath } from "./import-file-utils.js";
@@ -91,7 +91,7 @@ export const docImportUrl: McpTool = {
     try {
       const fetchRes = await fetchWithRetry(url, {
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; YuqueMCP/1.0; +https://github.com/yehuoshun/yuque-ai-mcp)",
+          "User-Agent": USER_AGENT,
         },
         redirect: "follow",
       }, `Import URL: ${url}`);
