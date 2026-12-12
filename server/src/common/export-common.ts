@@ -192,6 +192,18 @@ export function sanitizeFilename(name: string): string {
   return out || "untitled";
 }
 
+/** 把相对路径包成 Markdown 链接目标。文件名里的空格、圆括号会让裸 `](path)` 被渲染器
+ *  提前截断（如 `日记(恢复).md`），CommonMark 的尖括号目标 `<...>` 允许这些字符原样出现；
+ *  普通路径保持裸写，输出不产生无谓噪音。 */
+export function mdLinkTarget(path: string): string {
+  return /[\s()]/.test(path) ? `<${path}>` : path;
+}
+
+/** Markdown 链接文本里的 `[` `]` 会被当成嵌套链接语法，转义保证标题原样显示 */
+export function mdLinkText(text: string): string {
+  return text.replace(/([[\]])/g, "\\$1");
+}
+
 /** 简单 HTML → Markdown 转换 */
 export function htmlToMarkdown(html: string): string {
   let md = html;

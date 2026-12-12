@@ -3,7 +3,7 @@
  */
 
 import { relative, sep } from "node:path";
-import { sanitizeFilename } from "../common/export-common.js";
+import { mdLinkTarget, sanitizeFilename } from "../common/export-common.js";
 
 interface ExportResult {
   doc_id: number;
@@ -64,11 +64,11 @@ export function buildGraphMd(results: ExportResult[], outputDir?: string): strin
       const targetTitle = slugToTitle.get(targetSlug);
       const targetFile = slugToFile.get(targetSlug);
 
-      if (targetTitle) {
-        lines.push(`- [${r.title}](${fromFile}) → [${targetTitle}](${targetFile})`);
+      if (targetTitle && targetFile) {
+        lines.push(`- [${r.title}](${mdLinkTarget(fromFile)}) → [${targetTitle}](${mdLinkTarget(targetFile)})`);
       } else {
         totalUnresolved++;
-        lines.push(`- [${r.title}](${fromFile}) → \`${targetSlug}\` ⚠️ 未在本知识库中找到`);
+        lines.push(`- [${r.title}](${mdLinkTarget(fromFile)}) → \`${targetSlug}\` ⚠️ 未在本知识库中找到`);
       }
     }
   }
