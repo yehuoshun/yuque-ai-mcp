@@ -39,7 +39,7 @@ async function uploadToCdn(
   cookie: string,
   ctoken: string,
   userId: string,
-  type: "image" | "file",
+  type: "image" | "attachment",
   label: string,
 ): Promise<{ ok: boolean; url: string; error?: string }> {
   try {
@@ -91,14 +91,14 @@ export function uploadImage(
   return uploadToCdn(filePath, cookie, ctoken, userId, "image", "Upload image");
 }
 
-/** 上传附件（type=file） */
+/** 上传附件（type=attachment） */
 export function uploadAttachmentFile(
   filePath: string,
   cookie: string,
   ctoken: string,
   userId: string,
 ): Promise<{ ok: boolean; url: string; error?: string }> {
-  return uploadToCdn(filePath, cookie, ctoken, userId, "file", "Upload attachment");
+  return uploadToCdn(filePath, cookie, ctoken, userId, "attachment", "Upload attachment");
 }
 
 // ─── 附件内容解析 ──────────────────────────────────────
