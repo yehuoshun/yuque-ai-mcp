@@ -96,7 +96,7 @@ async function doUpload(
   // 流式 multipart（零依赖）：header + 文件流 + footer，避免大文件全量读内存（OOM 风险）
   const boundary = `----yuque-mcp-${Date.now().toString(36)}`;
   const header = Buffer.from(
-    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${fileName.replace(/"/g, '\\"')}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${fileName.replace(/"/g, '\\"').replace(/[\r\n]/g, '')}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
     "utf8",
   );
   const footer = Buffer.from(`\r\n--${boundary}--\r\n`, "utf8");
@@ -310,14 +310,30 @@ export const uploadAttachment: McpTool = {
         const userData = await apiGet("/user", undefined, "Get user for upload");
         if (!isErrorResult(userData)) {
           userId = String((userData as { data: { id: number } }).data.id);
+        } else {
+          return {
+            content: [{ type: "text" as const, text: JSON.stringify({
+              error: "USER_ID_FETCH_FAILED",
+              message: "无法获取用户 ID，请检查 token 是否有效，或手动传入 user_id 参数 / Failed to get user ID. Check your token or pass user_id manually.",
+              detail: userData,
+            }, null, 2) }],
+            isError: true,
+          };
         }
-      } catch {
-        // 获取失败，继续用空字符串尝试
+      } catch (e) {
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify({
+            error: "USER_ID_FETCH_FAILED",
+            message: "获取用户 ID 时发生网络错误 / Network error while fetching user ID",
+            detail: e instanceof Error ? e.message : String(e),
+          }, null, 2) }],
+          isError: true,
+        };
       }
     }
 
-    // 上传 + 失败重试一次
-    let lastResult: { ok: boolean; result: Record<string, unknown> };
+    // 上传 + 失败重试一次（4xx 客户端错误不重试——重试结果一样）
+    let lastResult: { ok: boolean; result: Record<string, unknown> } = { ok: false, result: { error: "NO_ATTEMPT", message: "上传未执行" } };
     for (let attempt = 0; attempt < 2; attempt++) {
       lastResult = await doUpload(filePath, fileName, type, userId, cookie, ctoken);
       if (lastResult.ok) {
@@ -325,11 +341,14 @@ export const uploadAttachment: McpTool = {
           content: [{ type: "text" as const, text: JSON.stringify(lastResult.result, null, 2) }],
         };
       }
+      // 4xx 是客户端错误（鉴权失败/参数错误），重试无意义
+      const status = lastResult.result.status as number | undefined;
+      if (status && status >= 400 && status < 500) break;
     }
 
     // 两次都失败
     return {
-      content: [{ type: "text" as const, text: JSON.stringify(lastResult!.result, null, 2) }],
+      content: [{ type: "text" as const, text: JSON.stringify(lastResult.result, null, 2) }],
       isError: true,
     };
   },

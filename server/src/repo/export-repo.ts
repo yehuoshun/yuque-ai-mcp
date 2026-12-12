@@ -267,7 +267,7 @@ async function exportDocs(
     );
 
     results.push(...batchResults);
-    batchResults.length = 0;
+    // batchResults 是 for 循环内的 const，出作用域自动释放，无需手动清空
   }
 
   return results;

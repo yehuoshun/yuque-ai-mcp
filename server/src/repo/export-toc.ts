@@ -54,7 +54,7 @@ export function buildTocDocDirMap(nodes: TocNode[]): Map<number, string> {
   }
 
   for (const n of nodes) {
-    if (n.type === "DOC" && n.doc_id != null) {
+    if (n.type === "DOC" && n.doc_id !== null && n.doc_id !== undefined) {
       const dirPath = n.parent_uuid ? getPath(n.parent_uuid) : "";
       map.set(n.doc_id, dirPath);
     }

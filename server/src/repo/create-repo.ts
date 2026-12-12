@@ -54,7 +54,7 @@ export const repoCreate: McpTool = {
         isError: true,
       };
     }
-    const isPublic = (publicArg as number) ?? 0;
+    const isPublic = (publicArg as number | undefined) ?? 0;
     const enhancedPrivacy = args?.enhancedPrivacy as boolean | undefined;
 
     const payload: Record<string, unknown> = { name, public: isPublic };

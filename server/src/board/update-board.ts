@@ -61,6 +61,6 @@ export const boardUpdate: McpTool = {
     }
 
     const data = await apiPut("/yfm/boards", payload, "Update board");
-    return handleApiCall(data, undefined as any);
+    return handleApiCall(data, undefined);
   },
 };

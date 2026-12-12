@@ -88,7 +88,7 @@ function formatTocTree(nodes: TocNode[], results: ExportResult[], outputDir?: st
       for (const child of children) {
         renderNode(child, depth + 1);
       }
-    } else if (node.type === "DOC" && node.doc_id != null) {
+    } else if (node.type === "DOC" && node.doc_id !== null && node.doc_id !== undefined) {
       const result = results.find(r => r.doc_id === node.doc_id);
       if (result && result.status === "ok") {
         // 以真实落盘路径为准：同名文档会落成 <name>-<doc_id>.md，按标题重算会指向别人那篇

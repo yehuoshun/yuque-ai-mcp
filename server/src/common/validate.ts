@@ -48,7 +48,7 @@ export function optionalBoolean(value: unknown, name: string): ErrorResult | nul
 /** 正整数 */
 export function positiveInt(value: unknown, name: string): ErrorResult | null {
   if (value === undefined || value === null) return null;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+  if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value) || value < 1) {
     return fail(`${name} 必须是正整数`, `${name} must be a positive integer`);
   }
   return null;
@@ -83,7 +83,7 @@ export function optId(value: unknown, name: string): ErrorResult | null {
 /** 非负整数（允许 0），用于 offset 等分页参数 */
 export function nonNegativeInt(value: unknown, name: string): ErrorResult | null {
   if (value === undefined || value === null) return null;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+  if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value) || value < 0) {
     return fail(`${name} 必须是非负整数`, `${name} must be a non-negative integer`);
   }
   return null;
@@ -139,12 +139,18 @@ export function oneOf(value: unknown, name: string, allowed: readonly (string | 
  */
 export function idsArgToArray(value: unknown): (string | number)[] | ErrorResult {
   if (Array.isArray(value)) {
+    const bad = value.filter(v => typeof v !== "string" && typeof v !== "number");
+    if (bad.length > 0) return fail("ids 数组元素必须是字符串或数字 / ids array items must be string or number", "zh/en");
     return value;
   }
   if (typeof value === "string") {
     try {
       const parsed = JSON.parse(value);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        const bad = parsed.filter((v: unknown) => typeof v !== "string" && typeof v !== "number");
+        if (bad.length > 0) return fail("ids 数组元素必须是字符串或数字 / ids array items must be string or number", "zh/en");
+        return parsed;
+      }
     } catch {
       // fall through
     }

@@ -29,6 +29,6 @@ export const groupStatistics: McpTool = {
     if (__v) return __v;
     const login = args?.login as string;
     const data = await apiGet(`/groups/${login}/statistics`, undefined, "Get group stats");
-    return handleApiCall(data, undefined as any);
+    return handleApiCall(data, undefined);
   },
 };

@@ -52,6 +52,6 @@ export const boardCreate: McpTool = {
     if (insertAfter) payload.insert_after_lake_id = insertAfter;
 
     const data = await apiPost("/yfm/boards", payload, "Create board");
-    return handleApiCall(data, undefined as any);
+    return handleApiCall(data, undefined);
   },
 };

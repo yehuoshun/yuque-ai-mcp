@@ -20,7 +20,7 @@ export const repoBatchGet: McpTool = {
     properties: {
       ids: {
         type: "array",
-        items: {},
+        items: { type: ["string", "number"] },
         description: "Repository IDs as array, e.g. [123,456] or [\"group/repo-a\",\"group/repo-b\"] (required, max 20)",
       },
     },

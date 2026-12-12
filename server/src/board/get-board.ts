@@ -46,6 +46,6 @@ export const boardGet: McpTool = {
     if (url) params.url = url;
 
     const data = await apiGet("/yfm/boards", params, "Get board");
-    return handleApiCall(data, undefined as any);
+    return handleApiCall(data, undefined);
   },
 };

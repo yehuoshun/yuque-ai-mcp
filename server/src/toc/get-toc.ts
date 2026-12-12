@@ -33,6 +33,7 @@ export const tocGet: McpTool = {
     const bookId = args?.book_id as string;
 
     const data = await apiGet(`/repos/${bookId}/toc`, undefined, "Get TOC");
+    // apiGet 返回 { data: [...] } 包装结构，取出 data 字段再格式化；若无包装则直接用原始数据
     const items = (data as { data?: unknown })?.data ?? data;
     return handleApiCall(items, formatToc, raw);
   },

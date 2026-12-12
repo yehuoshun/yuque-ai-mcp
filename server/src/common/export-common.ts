@@ -226,9 +226,9 @@ export function mdLinkTarget(path: string): string {
   return /[\s()]/.test(path) ? `<${path}>` : path;
 }
 
-/** Markdown 链接文本里的 `[` `]` 会被当成嵌套链接语法，转义保证标题原样显示 */
+/** Markdown 链接文本转义：`[` `]` 防嵌套链接、`|` 防表格断列、`\` 防转义符注入 */
 export function mdLinkText(text: string): string {
-  return text.replace(/([[\]])/g, "\\$1");
+  return text.replace(/([\\[\]|])/g, "\\$1");
 }
 
 /** 简单 HTML → Markdown 转换 */

@@ -93,7 +93,8 @@ export function buildGraphMd(results: ExportResult[], outputDir?: string): strin
  */
 export function extractYuqueLinks(markdown: string): string[] {
   const links: string[] = [];
-  const regex = /https?:\/\/www\.yuque\.com\/[^/]+\/[^/]+\/([a-zA-Z0-9_-]+)/g;
+  // 匹配 www.yuque.com 和企业版子域（*.yuque.com）
+  const regex = /https?:\/\/[^/]*\.?yuque\.com\/[^/]+\/[^/]+\/([a-zA-Z0-9_-]+)/g;
   let match;
   while ((match = regex.exec(markdown)) !== null) {
     if (!links.includes(match[1])) {

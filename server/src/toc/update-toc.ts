@@ -44,6 +44,7 @@ export const tocUpdate: McpTool = {
     const __v = check(
       requiredString(args?.book_id, "book_id"),
       requiredString(args?.action, "action"),
+      oneOf(args?.action, "action", ["appendNode", "prependNode", "editNode", "removeNode"]),
       requiredString(args?.action_mode, "action_mode"),
       oneOf(args?.action_mode, "action_mode", ["sibling", "child"]),
     );
@@ -76,6 +77,6 @@ export const tocUpdate: McpTool = {
     }
 
     const data = await apiPut(`/repos/${bookId}/toc`, payload, "Update TOC");
-    return handleApiCall(data, undefined as any);
+    return handleApiCall(data, undefined);
   },
 };
