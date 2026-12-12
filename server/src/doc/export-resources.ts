@@ -13,7 +13,7 @@
  */
 
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, basename } from "node:path";
 import { existsSync } from "node:fs";
 import type { McpTool } from "../common/types.js";
 import { apiGet, isErrorResult } from "../common/api-client.js";
@@ -117,7 +117,7 @@ export const docExportResources: McpTool = {
 
     const results = await mapLimit(resources, RESOURCE_DOWNLOAD_CONCURRENCY, async (res) => {
       const destDir = res.type === "image" ? imagesDir : attachmentsDir;
-      const destPath = join(destDir, res.localPath.split(/[\\/]/).pop() || "file");
+      const destPath = join(destDir, basename(res.localPath) || "file");
 
       // 已存在则跳过下载，直接算成功（幂等重跑）；与旧实现一致，不把它计入 downloaded
       if (existsSync(destPath)) {
