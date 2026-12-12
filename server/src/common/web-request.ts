@@ -8,6 +8,7 @@
  */
 
 import { loadConfig } from "./config.js";
+import { USER_AGENT } from "./api-client.js";
 
 function mcpError(msg: string): unknown {
   return {
@@ -49,7 +50,7 @@ export async function webRequest(
     "Cookie": cookie,
     "x-csrf-token": ctoken,
     "Referer": opts.referer || "https://www.yuque.com/dashboard/books",
-    "User-Agent": "Mozilla/5.0",
+    "User-Agent": USER_AGENT,
   };
 
   const controller = new AbortController();

@@ -11,7 +11,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join, dirname, extname, basename, resolve, sep } from "node:path";
 import { execFileSync } from "node:child_process";
-import { apiPost, apiGet, isErrorResult, fetchWithRetry } from "../common/api-client.js";
+import { apiPost, apiGet, isErrorResult, fetchWithRetry, USER_AGENT } from "../common/api-client.js";
 import { ensureDirectoryPath, appendDocToToc } from "../common/toc-ops.js";
 
 // ─── 类型 ──────────────────────────────────────────────
@@ -58,7 +58,7 @@ async function uploadToCdn(
         "x-csrf-token": ctoken,
         Referer: "https://www.yuque.com/",
         Origin: "https://www.yuque.com",
-        "User-Agent": "Mozilla/5.0",
+        "User-Agent": USER_AGENT,
       },
       body: form,
     }, `${label}: ${fileName}`);

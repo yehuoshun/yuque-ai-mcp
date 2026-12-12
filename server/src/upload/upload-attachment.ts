@@ -14,7 +14,7 @@ import { Readable } from "stream";
 import type { McpTool } from "../common/types.js";
 import { loadConfig } from "../common/config.js";
 import { requiredString } from "../common/validate.js";
-import { apiGet, isErrorResult } from "../common/api-client.js";
+import { apiGet, isErrorResult, USER_AGENT } from "../common/api-client.js";
 
 /** 上传专用超时：25 分钟（默认 REQUEST_TIMEOUT 仅 30s，大文件必撞；mcporter 侧还要配合 --timeout） */
 const UPLOAD_TIMEOUT_MS = 1_500_000;
@@ -122,7 +122,7 @@ async function doUpload(
         "x-csrf-token": ctoken,
         Referer: "https://www.yuque.com/",
         Origin: "https://www.yuque.com",
-        "User-Agent": "Mozilla/5.0",
+        "User-Agent": USER_AGENT,
         "Content-Type": `multipart/form-data; boundary=${boundary}`,
       },
       body,
