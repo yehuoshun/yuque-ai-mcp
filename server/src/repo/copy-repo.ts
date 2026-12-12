@@ -1,7 +1,7 @@
 /**
  * repo/copy-repo — 批量跨知识库文档复制
  *
- * Agent 清洗内容后传入 documents 数组，工具串行建目录+创建文档
+ * Agent 清洗内容后传入 documents 数组，工具并发建目录+创建文档（并发数 COPY_CONCURRENCY=5）
  */
 
 import type { McpTool } from "../common/types.js";

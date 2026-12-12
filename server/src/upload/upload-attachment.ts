@@ -13,7 +13,7 @@ import { basename } from "node:path";
 import { Readable } from "stream";
 import type { McpTool } from "../common/types.js";
 import { loadConfig } from "../common/config.js";
-import { requiredString } from "../common/validate.js";
+import { requiredString, oneOf } from "../common/validate.js";
 import { apiGet, isErrorResult, USER_AGENT } from "../common/api-client.js";
 
 /** 上传专用超时：25 分钟（默认 REQUEST_TIMEOUT 仅 30s，大文件必撞；mcporter 侧还要配合 --timeout） */
@@ -109,7 +109,7 @@ async function doUpload(
   }
   const body = Readable.from(buildBody());
 
-  const url = `https://www.yuque.com/api/upload/attach?attachable_type=User&attachable_id=${userId}&type=${type}&ctoken=${ctoken}`;
+  const url = `https://www.yuque.com/api/upload/attach?attachable_type=User&attachable_id=${encodeURIComponent(userId)}&type=${encodeURIComponent(type)}&ctoken=${encodeURIComponent(ctoken)}`;
 
   // 上传不沿用 fetchWithRetry：流式 body 重试会消费已读的流；重试由外层 loop 控制（每次新建流）
   const controller = new AbortController();
@@ -203,7 +203,8 @@ export const uploadAttachment: McpTool = {
 
   async handler(args) {
     // @validate
-    const __v = requiredString(args?.file_path, "file_path");
+    const __v = requiredString(args?.file_path, "file_path")
+      || oneOf(args?.type, "type", ["image", "attachment", "video"]);
     if (__v) return __v;
     const cfg = loadConfig();
     const filePath = args?.file_path as string;

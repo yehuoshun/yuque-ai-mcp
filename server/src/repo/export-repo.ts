@@ -232,7 +232,7 @@ async function exportDocs(
         try {
           const docData = await apiGet(
             `/repos/docs/${docMeta.id}`,
-            { page_size: "200", page: "1" },
+            {},
             `Export: get doc ${docMeta.id}`,
           );
 

@@ -7,7 +7,7 @@
 
 import type { McpTool } from "../common/types.js";
 import { apiPut } from "../common/api-client.js";
-import { requiredString, optionalBoolean } from "../common/validate.js";
+import { requiredString, optionalBoolean, oneOf, fail } from "../common/validate.js";
 import { formatRepo, handleApiCall } from "../common/format.js";
 
 
@@ -32,7 +32,8 @@ export const repoUpdate: McpTool = {
   async handler(args) {
     // @validate
     const __v = requiredString(args?.book_id, "book_id")
-      || optionalBoolean(args?.raw, "raw");
+      || optionalBoolean(args?.raw, "raw")
+      || oneOf(args?.public, "public", [0, 1, 2]);
     if (__v) return __v;
     const raw = args?.raw as boolean | undefined;
     const bookId = args?.book_id as string;
@@ -43,6 +44,10 @@ export const repoUpdate: McpTool = {
     if (args?.description !== undefined) payload.description = args.description;
     if (args?.public !== undefined) payload.public = args.public;
     if (args?.toc !== undefined) payload.toc = args.toc;
+
+    if (Object.keys(payload).length === 0) {
+      return fail("至少需要提供一个要更新的字段（name/slug/description/public/toc）", "At least one field to update is required (name/slug/description/public/toc)");
+    }
 
     const data = await apiPut(`/repos/${bookId}`, payload, "Update repo");
     return handleApiCall(data, formatRepo, raw);

@@ -74,9 +74,9 @@ export const repoBatchGet: McpTool = {
     const errors: Array<{ id: string | number; detail: unknown }> = [];
 
     for (const r of results) {
-      if (r.error) {
-        errors.push({ id: r.id as string | number, detail: (r as any).detail });
-      } else if (r.ok && r.data) {
+      if ("error" in r && r.error) {
+        errors.push({ id: r.id as string | number, detail: r.detail });
+      } else if ("ok" in r && r.ok && "data" in r && r.data) {
         // wrapResult 返回的是 JSON 字符串，直接塞进响应会被外层 stringify 二次转义
         const payload = (r as { data: unknown }).data;
         output[String(r.id)] = typeof payload === "string" ? JSON.parse(payload) : payload;

@@ -28,12 +28,29 @@ export function buildTocDocDirMap(nodes: TocNode[]): Map<number, string> {
     nodeByUuid.set(n.uuid, n);
   }
 
+  const pathCache = new Map<string, string>();
+  const MAX_DEPTH = 50; // 防御：循环引用或异常深层目录
+
   function getPath(uuid: string): string {
+    const cached = pathCache.get(uuid);
+    if (cached !== undefined) return cached;
     const node = nodeByUuid.get(uuid);
     if (!node) return "";
-    const parentPath = node.parent_uuid ? getPath(node.parent_uuid) : "";
-    const dirName = sanitizeFilename(node.title);
-    return parentPath ? join(parentPath, dirName) : dirName;
+    let depth = 0;
+    let current = uuid;
+    const parts: string[] = [];
+    while (current) {
+      if (depth++ > MAX_DEPTH) break;
+      const n = nodeByUuid.get(current);
+      if (!n) break;
+      const c = pathCache.get(current);
+      if (c !== undefined) { parts.unshift(c); break; }
+      parts.unshift(sanitizeFilename(n.title));
+      current = n.parent_uuid;
+    }
+    const result = parts.length > 0 ? join(...parts) : "";
+    pathCache.set(uuid, result);
+    return result;
   }
 
   for (const n of nodes) {

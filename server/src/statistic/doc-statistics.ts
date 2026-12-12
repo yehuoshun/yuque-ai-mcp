@@ -5,9 +5,7 @@
  */
 
 import type { McpTool } from "../common/types.js";
-import { apiGet } from "../common/api-client.js";
-import { handleApiCall } from "../common/format.js";
-import { requiredString } from "../common/validate.js";
+import { groupStatsHandler } from "./common.js";
 
 
 export const docStatistics: McpTool = {
@@ -29,28 +27,14 @@ export const docStatistics: McpTool = {
     required: ["login"],
   },
 
-  async handler(args) {
-    // @validate
-    const __v = requiredString(args?.login, "login");
-    if (__v) return __v;
-    const login = args?.login as string;
-    const bookId = args?.bookId as number | undefined;
-    const name = args?.name as string | undefined;
-    const range = (args?.range as number) ?? 0;
-    const page = (args?.page as number) ?? 1;
-    const limit = (args?.limit as number) ?? 10;
-    const sortField = args?.sortField as string | undefined;
-    const sortOrder = (args?.sortOrder as string) ?? "desc";
-
-    const params: Record<string, string> = {
-      range: String(range), page: String(page),
-      limit: String(Math.min(limit, 20)), sortOrder,
-    };
-    if (bookId !== undefined) params.bookId = String(bookId);
-    if (name) params.name = name;
-    if (sortField) params.sortField = sortField;
-
-    const data = await apiGet(`/groups/${login}/statistics/docs`, params, "Get doc stats");
-    return handleApiCall(data, undefined as any);
-  },
+  handler: groupStatsHandler({
+    endpoint: "docs",
+    label: "Get doc stats",
+    extraParams(args, params) {
+      const bookId = args.bookId as number | string | undefined;
+      const name = args.name as string | undefined;
+      if (bookId !== undefined) params.bookId = String(bookId);
+      if (name) params.name = name;
+    },
+  }),
 };
