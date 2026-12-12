@@ -56,6 +56,7 @@ export async function webRequest(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
 
+  let responseText = "";
   try {
     const res = await fetch(url, {
       method: opts.method || "GET",
@@ -64,19 +65,17 @@ export async function webRequest(
       signal: controller.signal,
     });
 
-    const text = await res.text();
+    responseText = await res.text();
     if (!res.ok) {
       let msg = `语雀 Web API 错误 [${res.status}]`;
       try {
-        const err = JSON.parse(text);
-        msg += `: ${err.message || text.slice(0, 200)}`;
+        const err = JSON.parse(responseText);
+        msg += `: ${err.message || responseText.slice(0, 200)}`;
       } catch {
-        msg += `: ${text.slice(0, 200)}`;
+        msg += `: ${responseText.slice(0, 200)}`;
       }
       return mcpError(msg);
     }
-
-    return JSON.parse(text);
   } catch (err) {
     return mcpError(
       `网络请求失败: ${err instanceof Error ? err.message : String(err)}` +
@@ -84,5 +83,14 @@ export async function webRequest(
     );
   } finally {
     clearTimeout(timer);
+  }
+
+  try {
+    return JSON.parse(responseText);
+  } catch (err) {
+    return mcpError(
+      `响应 JSON 解析失败: ${err instanceof Error ? err.message : String(err)}` +
+      " / Failed to parse response JSON",
+    );
   }
 }

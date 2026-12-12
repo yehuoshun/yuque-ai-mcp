@@ -49,10 +49,7 @@ function parseYuqueCode(body: string): string | undefined {
     if (parsed?.code && typeof parsed.code === "string") {
       return parsed.code;
     }
-    if (parsed?.message && typeof parsed.message === "string") {
-      // 有些端点不返回 code，只返回 message
-      return undefined;
-    }
+    // 有些端点不返回 code，只返回 message；由 handleApiError 提取 message。
   } catch {
     // body 不是 JSON
   }
