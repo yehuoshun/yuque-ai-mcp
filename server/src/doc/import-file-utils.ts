@@ -174,10 +174,12 @@ for name in wb.sheetnames:
         print(" | ".join(str(c) if c is not None else "" for c in row))
 `;
       // 路径通过 argv 传入（sys.argv[1]），脚本内不再有任何字符串插值
+      // PYTHONIOENCODING：Windows 下 Python 管道 stdout 默认跟随系统编码（GBK），中文输出会被按 UTF-8 解成乱码
       const text = execFileSync(pythonBin(), ["-c", script, filePath], {
         encoding: "utf-8",
         timeout: 30_000,
         maxBuffer: 10 * 1024 * 1024,
+        env: { ...process.env, PYTHONIOENCODING: "utf-8" },
       });
       if (text.trim()) return text.trim();
     } catch {
@@ -210,6 +212,7 @@ for i, slide in enumerate(prs.slides, 1):
         encoding: "utf-8",
         timeout: 30_000,
         maxBuffer: 10 * 1024 * 1024,
+        env: { ...process.env, PYTHONIOENCODING: "utf-8" },
       });
       if (text.trim()) return text.trim();
     } catch {
