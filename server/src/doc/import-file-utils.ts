@@ -103,6 +103,21 @@ export function uploadAttachmentFile(
 
 // ─── 附件内容解析 ──────────────────────────────────────
 
+/** Windows 下只有 python（没有 python3 命令）；探测一次并缓存，两者都找不到时返回 python3 让上层 catch 记录真实错误。 */
+let _pythonBin: string | null = null;
+function pythonBin(): string {
+  if (_pythonBin !== null) return _pythonBin;
+  for (const cand of ["python3", "python"]) {
+    try {
+      execFileSync(cand, ["--version"], { stdio: "ignore", timeout: 5000 });
+      _pythonBin = cand;
+      return cand;
+    } catch { /* 试下一个 */ }
+  }
+  _pythonBin = "python3"; // 保持旧行为：让 execFileSync 抛真实错误
+  return _pythonBin;
+}
+
 const EMBEDDABLE_EXTS = new Set([".docx", ".xlsx", ".pptx", ".pdf"]);
 
 export function isEmbeddable(ext: string): boolean {
@@ -159,7 +174,7 @@ for name in wb.sheetnames:
         print(" | ".join(str(c) if c is not None else "" for c in row))
 `;
       // 路径通过 argv 传入（sys.argv[1]），脚本内不再有任何字符串插值
-      const text = execFileSync("python3", ["-c", script, filePath], {
+      const text = execFileSync(pythonBin(), ["-c", script, filePath], {
         encoding: "utf-8",
         timeout: 30_000,
         maxBuffer: 10 * 1024 * 1024,
@@ -191,7 +206,7 @@ for i, slide in enumerate(prs.slides, 1):
                 print(" | ".join(cell.text for cell in row.cells))
 `;
       // 路径通过 argv 传入（sys.argv[1]），脚本内不再有任何字符串插值
-      const text = execFileSync("python3", ["-c", script, filePath], {
+      const text = execFileSync(pythonBin(), ["-c", script, filePath], {
         encoding: "utf-8",
         timeout: 30_000,
         maxBuffer: 10 * 1024 * 1024,
