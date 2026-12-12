@@ -3,7 +3,7 @@
  */
 
 import { relative, sep } from "node:path";
-import { sanitizeFilename } from "../common/export-common.js";
+import { mdLinkTarget, mdLinkText, sanitizeFilename } from "../common/export-common.js";
 
 interface TocNode {
   uuid: string;
@@ -54,7 +54,7 @@ export function buildIndexMd(
     for (const r of results) {
       const status = r.status === "ok" ? "✅" : `❌ ${r.error || ""}`;
       const file = r.status === "ok"
-        ? `[${r.title}](${outputDir && r.file ? relative(outputDir, r.file).split(sep).join("/") : (r.dir ? r.dir.split(/[\\/]/).filter(Boolean).join("/") + "/" : "") + sanitizeFilename(r.title) + ".md"})`
+        ? `[${mdLinkText(r.title)}](${mdLinkTarget(outputDir && r.file ? relative(outputDir, r.file).split(sep).join("/") : (r.dir ? r.dir.split(/[\\/]/).filter(Boolean).join("/") + "/" : "") + sanitizeFilename(r.title) + ".md")})`
         : r.title;
       lines.push(`| ${file} | ${r.slug} | ${status} |`);
     }
@@ -95,7 +95,7 @@ function formatTocTree(nodes: TocNode[], results: ExportResult[], outputDir?: st
         const filePath = outputDir && result.file
           ? relative(outputDir, result.file).split(sep).join("/")
           : (result.dir ? result.dir + "/" : "") + sanitizeFilename(result.title) + ".md";
-        lines.push(`${indent}- 📄 [${result.title}](${filePath})`);
+        lines.push(`${indent}- 📄 [${mdLinkText(result.title)}](${mdLinkTarget(filePath)})`);
       } else {
         lines.push(`${indent}- 📄 ${node.title} ${!result ? "(未找到)" : "(导出失败)"}`);
       }
