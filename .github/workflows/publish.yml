@@ -42,6 +42,10 @@ jobs:
     permissions:
       contents: write      # 仅创建 Release 的 job 需要写权限
     steps:
+      # gh CLI 需要从本地仓库识别 GitHub 仓库；Release job 与 publish job 的 workspace 独立。
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 自动生成 Release notes 需要完整历史与标签。
       # npm 包发出去之后再建 GitHub Release（标题同 tag，正文按提交自动生成）；
       # tag 被重推时 release 可能已存在，存在就跳过而不是让 job 变红
       - name: Create GitHub Release
