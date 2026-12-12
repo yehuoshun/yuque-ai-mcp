@@ -304,21 +304,6 @@ export function extractLocalRefs(md: string, baseDir: string): AssetRef[] {
   return refs;
 }
 
-// ─── 按模式处理引用 ──────────────────────────────────
-
-export interface AssetResult {
-  original: string;
-  type: string;
-  cdnUrl?: string;
-  embedDocId?: number;
-  embedDocSlug?: string;
-  error?: string;
-}
-
-/**
- * 按模式处理所有本地引用，返回处理结果列表。
- * 从 import-file.ts handler 中抽离，保持 handler 简洁。
- */
 // ─── 目录下建文档（import-url / copy-doc / import-file 共用） ──
 
 /**
@@ -349,6 +334,21 @@ export async function createDocUnderPath(
   }
 }
 
+// ─── 按模式处理引用 ──────────────────────────────────
+
+export interface AssetResult {
+  original: string;
+  type: string;
+  cdnUrl?: string;
+  embedDocId?: number;
+  embedDocSlug?: string;
+  error?: string;
+}
+
+/**
+ * 按模式处理所有本地引用，返回处理结果列表。
+ * 从 import-file.ts handler 中抽离，保持 handler 简洁。
+ */
 export async function processAssets(
   mode: ImportMode,
   refs: AssetRef[],
