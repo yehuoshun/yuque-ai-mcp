@@ -20,6 +20,8 @@ import { loadConfig } from "../common/config.js";
 import {
   extractResources,
   downloadFile,
+  mapLimit,
+  RESOURCE_DOWNLOAD_CONCURRENCY,
   formatFrontMatter,
   sanitizeFilename,
   htmlToMarkdown,
@@ -327,19 +329,22 @@ async function exportSingleDoc(
   if (downloadImages && bodyHtml) {
     const resources = extractResources(bodyHtml);
 
-    for (const res of resources) {
+    const downloadResults = await mapLimit(resources, RESOURCE_DOWNLOAD_CONCURRENCY, async (res) => {
       const destPath = join(outputDir, res.localPath);
       if (existsSync(destPath)) {
-        resourceMap.set(res.url, { url: res.url, localPath: relDepth + res.localPath, success: true });
-        continue;
+        return { key: res.url, entry: { url: res.url, localPath: relDepth + res.localPath, success: true } };
       }
       const result = await downloadFile(res.url, destPath, token);
-      resourceMap.set(res.url, {
-        url: result.url,
-        localPath: result.success ? relDepth + res.localPath : result.url,
-        success: result.success,
-      });
-    }
+      return {
+        key: res.url,
+        entry: {
+          url: result.url,
+          localPath: result.success ? relDepth + res.localPath : result.url,
+          success: result.success,
+        },
+      };
+    });
+    for (const { key, entry } of downloadResults) resourceMap.set(key, entry);
   }
 
   let markdown = "";

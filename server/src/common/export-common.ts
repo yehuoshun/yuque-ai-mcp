@@ -83,6 +83,33 @@ function urlToFilename(url: string): string {
 
 // ─── 图片下载 ─────────────────────────────────────────
 
+/** 资源下载默认并发数：够快又不至于一次性对 CDN 开满连接 */
+export const RESOURCE_DOWNLOAD_CONCURRENCY = 5;
+
+/**
+ * 有界并发 map：最多 limit 个任务同时在执行，结果按下标回填（保序）。
+ * 资源下载等网络 IO 密集型批量操作用它，避免逐个 await 串行拖慢，
+ * 也避免无上限 Promise.all 一次性开几百个连接。
+ */
+export async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workerCount = Math.max(1, Math.min(limit, items.length));
+  const runWorker = async (): Promise<void> => {
+    for (;;) {
+      const index = next++;
+      if (index >= items.length) return;
+      results[index] = await fn(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
+
 export interface DownloadResult {
   url: string;
   localPath: string;

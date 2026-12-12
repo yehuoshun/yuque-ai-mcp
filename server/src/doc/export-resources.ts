@@ -20,7 +20,7 @@ import { apiGet, isErrorResult } from "../common/api-client.js";
 import { requiredString, check, reqIdLike, toIdStr } from "../common/validate.js";
 import { resolveExportDir } from "../common/export-common.js";
 import { loadConfig } from "../common/config.js";
-import { extractResources, downloadFile } from "../common/export-common.js";
+import { extractResources, downloadFile, mapLimit, RESOURCE_DOWNLOAD_CONCURRENCY } from "../common/export-common.js";
 
 export const docExportResources: McpTool = {
   name: "yuque_export_resources",
@@ -112,26 +112,32 @@ export const docExportResources: McpTool = {
 
     // ── 提取资源并下载 ──
     const resources = extractResources(bodyHtml);
-    const mapping: Array<{ url: string; localPath: string; type: string; success: boolean; error?: string }> = [];
     let downloaded = 0;
     let failed = 0;
 
-    for (const res of resources) {
+    const results = await mapLimit(resources, RESOURCE_DOWNLOAD_CONCURRENCY, async (res) => {
       const destDir = res.type === "image" ? imagesDir : attachmentsDir;
-      const destPath = join(destDir, res.localPath.split("/").pop() || "file");
+      const destPath = join(destDir, res.localPath.split(/[\\/]/).pop() || "file");
 
+      // 已存在则跳过下载，直接算成功（幂等重跑）；与旧实现一致，不把它计入 downloaded
       if (existsSync(destPath)) {
-        mapping.push({ url: res.url, localPath: destPath, type: res.type, success: true });
-        continue;
+        return { entry: { url: res.url, localPath: destPath, type: res.type, success: true }, wasDownloaded: false };
       }
 
       const result = await downloadFile(res.url, destPath, cfg.token);
-      if (result.success) {
+      return {
+        entry: { url: res.url, localPath: result.localPath, type: res.type, success: result.success, error: result.error },
+        wasDownloaded: result.success,
+      };
+    });
+
+    const mapping = results.map((r) => r.entry);
+    for (const r of results) {
+      if (r.wasDownloaded) {
         downloaded++;
-      } else {
+      } else if (!r.entry.success) {
         failed++;
       }
-      mapping.push({ url: res.url, localPath: result.localPath, type: res.type, success: result.success, error: result.error });
     }
 
     const report = {
