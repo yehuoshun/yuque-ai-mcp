@@ -13,7 +13,7 @@
 import type { McpTool } from "../common/types.js";
 import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
-import { check, requiredString, positiveInt, maxValue } from "../common/validate.js";
+import { check, requiredString, positiveInt, maxValue, nonNegativeInt } from "../common/validate.js";
 
 const DOC_REFERER = "https://www.yuque.com/";
 
@@ -77,6 +77,7 @@ export const webDocList: McpTool = {
       requiredString(args?.book_id, "book_id"),
       positiveInt(args?.limit, "limit"),
       maxValue(args?.limit, "limit", 100),
+      nonNegativeInt(args?.offset, "offset"),
     );
     if (__v) return __v;
 

@@ -8,6 +8,7 @@
 import type { McpTool } from "../common/types.js";
 import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
+import { nonNegativeInt } from "../common/validate.js";
 import { MINE_BASE } from "./common.js";
 
 const RECYCLE_REFERER = "https://www.yuque.com/dashboard/recycles";
@@ -26,6 +27,8 @@ export const recycleList: McpTool = {
   },
 
   async handler(args) {
+    const __v = nonNegativeInt(args?.offset, "offset");
+    if (__v) return __v;
     const offset = (args?.offset as number) ?? 0;
     const limit = Math.min((args?.limit as number) ?? 50, 100);
     const targetType = args?.target_type as string | undefined;

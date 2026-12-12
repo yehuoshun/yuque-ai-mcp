@@ -7,7 +7,7 @@
 
 import type { McpTool } from "../common/types.js";
 import { apiGet } from "../common/api-client.js";
-import { requiredString, oneOf, optionalBoolean } from "../common/validate.js";
+import { requiredString, oneOf, optionalBoolean, nonNegativeInt } from "../common/validate.js";
 import { formatGroupUser, handleApiCall } from "../common/format.js";
 
 
@@ -30,6 +30,7 @@ export const groupListUsers: McpTool = {
     // @validate
     const __v = requiredString(args?.login, "login")
       || oneOf(args?.role, "role", [0, 1, 2])
+      || nonNegativeInt(args?.offset, "offset")
       || optionalBoolean(args?.raw, "raw");
     if (__v) return __v;
     const raw = args?.raw as boolean | undefined;
