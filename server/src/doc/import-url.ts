@@ -7,11 +7,92 @@
  */
 
 import type { McpTool } from "../common/types.js";
-import { fetchWithRetry, USER_AGENT } from "../common/api-client.js";
+import { USER_AGENT, validatePublicHttpUrl, type PublicHttpUrl } from "../common/api-client.js";
 import { requiredString, check, idsArgToArray } from "../common/validate.js";
 import { appendSourceLink } from "../common/copy-common.js";
 import { createDocUnderPath } from "./import-file-utils.js";
 import { extractAndCleanContent, appendSourceLinkByFormat } from "../common/html-cleaner.js";
+import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { isIP } from "node:net";
+
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+
+class ImportTooLargeError extends Error {}
+
+function importFetchError(code: string, message: string, url: string): {
+  content: Array<{ type: "text"; text: string }>;
+  isError: true;
+} {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify({ error: code, message, url }, null, 2) }],
+    isError: true as const,
+  };
+}
+
+type PublicResponse = {
+  status: number;
+  headers: IncomingHttpHeaders;
+  stream: IncomingMessage;
+  deadline: NodeJS.Timeout;
+};
+
+/** 直接连接已校验 IP；原域名只用于 Host 和 TLS SNI/证书校验，绝不做第二次 DNS。 */
+function requestPublicUrl(target: PublicHttpUrl): Promise<PublicResponse> {
+  const { url, address } = target;
+  const hostname = url.hostname.startsWith("[") ? url.hostname.slice(1, -1) : url.hostname;
+  const request = url.protocol === "https:" ? httpsRequest : httpRequest;
+  return new Promise((resolve, reject) => {
+    const req = request({
+      protocol: url.protocol,
+      hostname: address,
+      port: url.port ? Number(url.port) : (url.protocol === "https:" ? 443 : 80),
+      path: `${url.pathname}${url.search}`,
+      method: "GET",
+      headers: {
+        "User-Agent": USER_AGENT,
+        "Host": url.host,
+      },
+      // HTTPS 仍按原域名校验证书，不允许因固定 IP 连接而关闭校验。
+      servername: isIP(hostname) ? undefined : hostname,
+      rejectUnauthorized: true,
+    }, res => {
+      resolve({
+        status: res.statusCode ?? 0,
+        headers: res.headers,
+        stream: res,
+        deadline,
+      });
+    });
+    // 绝对 30 秒 deadline 覆盖连接、响应头和正文读取，防止 slow trickle 永久占用任务。
+    const deadline = setTimeout(() => req.destroy(new Error("抓取 URL 超过 30 秒总时限")), 30_000);
+    req.once("error", err => {
+      clearTimeout(deadline);
+      reject(err);
+    });
+    req.end();
+  });
+}
+
+/** 流式读取响应并在超过上限时断开连接，避免仅靠 Content-Length 被绕过。 */
+async function readLimitedText(stream: IncomingMessage, deadline: NodeJS.Timeout): Promise<string> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for await (const chunk of stream) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.byteLength;
+      if (total > MAX_IMPORT_BYTES) {
+        stream.destroy();
+        throw new ImportTooLargeError(`响应正文超过 ${MAX_IMPORT_BYTES} 字节上限`);
+      }
+      chunks.push(buffer);
+    }
+  } finally {
+    clearTimeout(deadline);
+  }
+  return new TextDecoder("utf-8").decode(Buffer.concat(chunks));
+}
 
 export const docImportUrl: McpTool = {
   name: "yuque_import_url",
@@ -68,6 +149,11 @@ export const docImportUrl: McpTool = {
       };
     }
 
+    const publicUrl = await validatePublicHttpUrl(url);
+    if (!publicUrl.ok) {
+      return importFetchError("INVALID_PUBLIC_URL", publicUrl.error, url);
+    }
+
     // 解析 paths
     let paths: string[];
     const pathsResult = idsArgToArray(args?.paths);
@@ -89,14 +175,17 @@ export const docImportUrl: McpTool = {
     let pageBody: string;
 
     try {
-      const fetchRes = await fetchWithRetry(url, {
-        headers: {
-          "User-Agent": USER_AGENT,
-        },
-        redirect: "follow",
-      }, `Import URL: ${url}`);
+      const fetchRes = await requestPublicUrl(publicUrl);
 
-      if (!fetchRes.ok) {
+      if (fetchRes.status >= 300 && fetchRes.status < 400) {
+        clearTimeout(fetchRes.deadline);
+        fetchRes.stream.destroy();
+        return importFetchError("REDIRECT_BLOCKED", `抓取 URL 禁止重定向，HTTP ${fetchRes.status}`, url);
+      }
+
+      if (fetchRes.status < 200 || fetchRes.status >= 300) {
+        clearTimeout(fetchRes.deadline);
+        fetchRes.stream.destroy();
         return {
           content: [{ type: "text" as const, text: JSON.stringify({
             error: "FETCH_URL_FAILED",
@@ -107,7 +196,14 @@ export const docImportUrl: McpTool = {
         };
       }
 
-      const html = await fetchRes.text();
+      const contentLength = Number(fetchRes.headers["content-length"]);
+      if (Number.isFinite(contentLength) && contentLength > MAX_IMPORT_BYTES) {
+        clearTimeout(fetchRes.deadline);
+        fetchRes.stream.destroy();
+        return importFetchError("FETCH_URL_TOO_LARGE", `响应正文超过 ${MAX_IMPORT_BYTES} 字节上限`, url);
+      }
+
+      const html = await readLimitedText(fetchRes.stream, fetchRes.deadline);
 
       // 提取标题
       const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
@@ -118,6 +214,9 @@ export const docImportUrl: McpTool = {
       // 提取正文（调 common/html-cleaner）
       pageBody = extractAndCleanContent(html, format as "markdown" | "html");
     } catch (err) {
+      if (err instanceof ImportTooLargeError) {
+        return importFetchError("FETCH_URL_TOO_LARGE", err.message, url);
+      }
       return {
         content: [{ type: "text" as const, text: JSON.stringify({
           error: "FETCH_URL_ERROR",

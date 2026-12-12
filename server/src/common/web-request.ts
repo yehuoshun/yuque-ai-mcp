@@ -62,8 +62,17 @@ export async function webRequest(
       method: opts.method || "GET",
       headers,
       body: opts.body ? JSON.stringify(opts.body) : undefined,
+      redirect: "manual",
       signal: controller.signal,
     });
+
+    if (res.status >= 300 && res.status < 400) {
+      return mcpError(JSON.stringify({
+        error: "REDIRECT_BLOCKED",
+        message: `语雀 Web API 禁止重定向 / Redirect blocked [${res.status}]`,
+        status: res.status,
+      }, null, 2));
+    }
 
     responseText = await res.text();
     if (!res.ok) {

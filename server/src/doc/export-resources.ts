@@ -14,11 +14,10 @@
 
 import { mkdir } from "node:fs/promises";
 import { join, basename } from "node:path";
-import { existsSync } from "node:fs";
 import type { McpTool } from "../common/types.js";
 import { apiGet, isErrorResult } from "../common/api-client.js";
 import { requiredString, check, reqIdLike, toIdStr } from "../common/validate.js";
-import { resolveExportDir } from "../common/export-common.js";
+import { resolveExportDir, ensureSafeExportDir } from "../common/export-common.js";
 import { loadConfig } from "../common/config.js";
 import { extractResources, downloadFile, mapLimit, RESOURCE_DOWNLOAD_CONCURRENCY } from "../common/export-common.js";
 
@@ -109,6 +108,9 @@ export const docExportResources: McpTool = {
     const attachmentsDir = join(outputDir, "attachments");
     await mkdir(imagesDir, { recursive: true });
     await mkdir(attachmentsDir, { recursive: true });
+    await ensureSafeExportDir(outputDir);
+    const safeImagesDir = await ensureSafeExportDir(imagesDir);
+    const safeAttachmentsDir = await ensureSafeExportDir(attachmentsDir);
 
     // ── 提取资源并下载 ──
     const resources = extractResources(bodyHtml);
@@ -116,18 +118,12 @@ export const docExportResources: McpTool = {
     let failed = 0;
 
     const results = await mapLimit(resources, RESOURCE_DOWNLOAD_CONCURRENCY, async (res) => {
-      const destDir = res.type === "image" ? imagesDir : attachmentsDir;
+      const destDir = res.type === "image" ? safeImagesDir : safeAttachmentsDir;
       const destPath = join(destDir, basename(res.localPath) || "file");
-
-      // 已存在则跳过下载，直接算成功（幂等重跑）；与旧实现一致，不把它计入 downloaded
-      if (existsSync(destPath)) {
-        return { entry: { url: res.url, localPath: destPath, type: res.type, success: true }, wasDownloaded: false };
-      }
-
       const result = await downloadFile(res.url, destPath, cfg.token);
       return {
         entry: { url: res.url, localPath: result.localPath, type: res.type, success: result.success, error: result.error },
-        wasDownloaded: result.success,
+        wasDownloaded: result.success && result.created === true,
       };
     });
 

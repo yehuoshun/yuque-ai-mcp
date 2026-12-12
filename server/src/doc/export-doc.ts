@@ -7,13 +7,15 @@
  * 端点：GET /api/v2/repos/docs/:id（复用 yuque_get_doc）
  */
 
-import { writeFile, mkdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { McpTool } from "../common/types.js";
 import { apiGet, isErrorResult } from "../common/api-client.js";
 import { requiredString, check, reqIdLike, toIdStr } from "../common/validate.js";
 import {
   resolveExportDir,
+  ensureSafeExportDir,
+  writeNewTextFile,
   formatFrontMatter,
   sanitizeFilename,
   htmlToMarkdown,
@@ -64,7 +66,6 @@ export const docExportSingle: McpTool = {
         isError: true,
       };
     }
-    const outputDir = dirGuard.dir;
     const rawBody = args?.raw_body === true;
 
     // ── 获取文档详情 ──
@@ -97,8 +98,9 @@ export const docExportSingle: McpTool = {
     const wordCount = (doc.word_count as number) || 0;
     const description = (doc.description as string) || "";
 
-    // ── 创建输出目录 ──
-    await mkdir(outputDir, { recursive: true });
+    // ── 创建输出目录并校验真实路径，防 symlink/junction 越过导出根 ──
+    await mkdir(dirGuard.dir, { recursive: true });
+    const outputDir = await ensureSafeExportDir(dirGuard.dir);
 
     // ── 生成 Markdown 内容 ──
     let markdown = "";
@@ -120,7 +122,18 @@ export const docExportSingle: McpTool = {
 
     const fileName = sanitizeFilename(title) + ".md";
     const filePath = join(outputDir, fileName);
-    await writeFile(filePath, frontmatter + markdown, "utf-8");
+    try {
+      await writeNewTextFile(filePath, frontmatter + markdown);
+    } catch (err) {
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify({
+          error: "EXPORT_FILE_CREATE_FAILED",
+          message: err instanceof Error ? err.message : String(err),
+          file: filePath,
+        }, null, 2) }],
+        isError: true,
+      };
+    }
 
     const report = {
       status: "done",
