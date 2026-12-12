@@ -10,6 +10,13 @@ import { apiGet, isErrorResult } from "../common/api-client.js";
 import { positiveInt, check } from "../common/validate.js";
 import { diffLines, type DiffLine } from "../common/diff.js";
 
+/** 单个文档版本在响应里的字段（apiGet 返回 unknown，按实际结构收窄） */
+interface DocVersion {
+  body?: string;
+  title?: string;
+  created_at?: string;
+}
+
 // ─── 工具定义 ────────────────────────────────────────────────
 
 export const docDiff: McpTool = {
@@ -61,12 +68,7 @@ export const docDiff: McpTool = {
     if (isErrorResult(data1)) return data1;
     if (isErrorResult(data2)) return data2;
 
-    // 单个文档版本在响应里的字段（apiGet 返回 unknown，这里按实际结构收窄）
-    interface DocVersion {
-      body?: string;
-      title?: string;
-      created_at?: string;
-    }
+    // 按实际结构收窄 unknown，再统一兜底空串
     const v1 = (data1 as { data?: DocVersion })?.data ?? {};
     const v2 = (data2 as { data?: DocVersion })?.data ?? {};
     const body1 = v1.body ?? "";
