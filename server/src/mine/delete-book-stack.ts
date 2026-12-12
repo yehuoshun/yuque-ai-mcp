@@ -9,7 +9,7 @@
  */
 
 import type { McpTool } from "../common/types.js";
-import { isErrorResult } from "../common/api-client.js";
+import { isErrorResult, sleep } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
 import { MINE_BASE, BOOK_STACKS_BASE } from "./common.js";
 
@@ -57,7 +57,6 @@ export const mineDeleteBookStack: McpTool = {
     if (isErrorResult(result)) return result;
 
     // 回查确认分组已消失
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     for (let attempt = 0; attempt < 3; attempt++) {
       await sleep(1500);
       const stacks = await webRequest(`${MINE_BASE}/book_stacks`);

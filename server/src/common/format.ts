@@ -471,7 +471,7 @@ export function wrapResult(
  */
 export function handleApiCall(
   data: unknown,
-  formatFn: (item: any) => unknown,
+  formatFn?: ((item: any) => unknown) | undefined,
   raw?: boolean,
 ): { content: Array<{ type: "text"; text: string }> } | { content: Array<{ type: "text"; text: string }>; isError: true } {
   if (data && typeof data === "object" && "isError" in data && (data as any).isError) {

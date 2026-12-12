@@ -42,7 +42,7 @@ export const groupDeleteUser: McpTool = {
     const login = args?.login as string;
     const id = args?.id as string;
 
-    const data = await apiDelete(`/groups/${login}/users/${id}`, "Delete group user");
+    const data = await apiDelete(`/groups/${encodeURIComponent(login)}/users/${encodeURIComponent(id)}`, "Delete group user");
     return handleApiCall(data, formatGroupUser, raw);
   },
 };

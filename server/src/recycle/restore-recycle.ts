@@ -8,7 +8,7 @@ import type { McpTool } from "../common/types.js";
 import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
 import { reqId, toIdNum } from "../common/validate.js";
-import { MINE_BASE } from "./common.js";
+import { RECYCLE_BASE } from "./common.js";
 
 const RECYCLE_REFERER = "https://www.yuque.com/dashboard/recycles";
 
@@ -30,7 +30,7 @@ export const recycleRestore: McpTool = {
     if (__v) return __v;
     const recycleId = toIdNum(args?.recycle_id);
 
-    const restoreResult = await webRequest(`${MINE_BASE}/${recycleId}/restore`, { method: "PUT", referer: RECYCLE_REFERER });
+    const restoreResult = await webRequest(`${RECYCLE_BASE}/${recycleId}/restore`, { method: "PUT", referer: RECYCLE_REFERER });
     if (isErrorResult(restoreResult)) return restoreResult;
 
     return {

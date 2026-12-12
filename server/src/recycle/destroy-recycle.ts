@@ -10,7 +10,7 @@ import { isErrorResult } from "../common/api-client.js";
 import { confirmationParam, checkConfirmation } from "../common/errors.js";
 import { webRequest } from "../common/web-request.js";
 import { reqId, toIdNum } from "../common/validate.js";
-import { MINE_BASE } from "./common.js";
+import { RECYCLE_BASE } from "./common.js";
 
 const RECYCLE_REFERER = "https://www.yuque.com/dashboard/recycles";
 
@@ -36,7 +36,7 @@ export const recycleDestroy: McpTool = {
 
     const recycleId = toIdNum(args?.recycle_id);
 
-    const destroyResult = await webRequest(`${MINE_BASE}/${recycleId}`, { method: "DELETE", referer: RECYCLE_REFERER });
+    const destroyResult = await webRequest(`${RECYCLE_BASE}/${recycleId}`, { method: "DELETE", referer: RECYCLE_REFERER });
     if (isErrorResult(destroyResult)) return destroyResult;
 
     return {

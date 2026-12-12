@@ -8,8 +8,9 @@
  */
 
 import type { McpTool } from "../common/types.js";
-import { isErrorResult } from "../common/api-client.js";
+import { isErrorResult, sleep } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
+import { reqId } from "../common/validate.js";
 import { MINE_BASE } from "./common.js";
 
 export const mineSortBookStack: McpTool = {
@@ -21,31 +22,35 @@ export const mineSortBookStack: McpTool = {
     type: "object",
     properties: {
       stack_id: {
-        type: "number",
-        description: "目标分组 ID（书架 ID，必填）",
+        type: ["string", "number"],
+        description: "目标分组 ID（书架 ID，必填）。number 或数字字符串都接受",
       },
       book_ids: {
         type: "array",
         items: { type: "number" },
-        description: "排序后的知识库 ID 数组（按期望顺序排列，必填）",
+        maxItems: 200,
+        description: "排序后的知识库 ID 数组（按期望顺序排列，必填，最多 200 个）",
       },
     },
     required: ["stack_id", "book_ids"],
   },
 
   async handler(args?: Record<string, unknown>) {
-    const stackId = args?.stack_id as number | undefined;
+    // @validate
+    const __v = reqId(args?.stack_id, "stack_id");
+    if (__v) return __v;
+    const stackId = args!.stack_id as number | string;
     const bookIds = args?.book_ids as number[] | undefined;
 
-    if (!stackId) {
-      return {
-        content: [{ type: "text" as const, text: "错误：stack_id 是必填参数" }],
-        isError: true,
-      };
-    }
     if (!Array.isArray(bookIds) || bookIds.length === 0) {
       return {
         content: [{ type: "text" as const, text: "错误：book_ids 是必填参数，且不能为空数组" }],
+        isError: true,
+      };
+    }
+    if (bookIds.length > 200) {
+      return {
+        content: [{ type: "text" as const, text: "错误：book_ids 最多 200 个" }],
         isError: true,
       };
     }
@@ -61,7 +66,6 @@ export const mineSortBookStack: McpTool = {
     // 因此回查 book_stacks 确认所有知识库都落在目标分组（带重试）。
     // ⚠️ book_stacks 对每个分组只返回前 200 个知识库（单次返回窗口，不是容量上限）：分组里排在
     // 200 名之后的知识库取不到，会被误判为「成员不齐」。
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     let got = new Set<number>();
     let actualOrder: number[] = [];
     for (let attempt = 0; attempt < 3; attempt++) {

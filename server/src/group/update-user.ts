@@ -40,7 +40,7 @@ export const groupUpdateUser: McpTool = {
     const id = args?.id as string;
     const role = (args?.role as number) ?? 1;
 
-    const data = await apiPut(`/groups/${login}/users/${id}`, { role }, "Update group user");
+    const data = await apiPut(`/groups/${encodeURIComponent(login)}/users/${encodeURIComponent(id)}`, { role }, "Update group user");
     return handleApiCall(data, formatGroupUser, raw);
   },
 };

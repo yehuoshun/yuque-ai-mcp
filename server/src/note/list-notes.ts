@@ -40,6 +40,6 @@ export const noteList: McpTool = {
       pin_notes: (notes?.pin_notes ?? []).map((n) => formatNoteSummary(n as Parameters<typeof formatNoteSummary>[0])),
       notes: (notes?.notes ?? []).map((n) => formatNoteSummary(n as Parameters<typeof formatNoteSummary>[0])),
     };
-    return handleApiCall(formatted, undefined as any);
+    return handleApiCall(formatted, undefined);
   },
 };

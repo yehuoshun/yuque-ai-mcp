@@ -82,7 +82,7 @@ export const noteCreate: McpTool = {
         content: [{ type: "text" as const, text: JSON.stringify({ success: true, data: merged }, null, 2) }],
       };
     }
-    const summary: Record<string, unknown> = formatNote(merged as never);
+    const summary: Record<string, unknown> = formatNote(merged as Parameters<typeof formatNote>[0]);
     if (summary.id === undefined || summary.id === null) {
       summary.warning = "上游未返回 note id，且列表查询未能定位到新建小记；可用 yuque_list_notes 取最新一条的 id";
     }

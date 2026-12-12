@@ -41,7 +41,7 @@ export const groupListUsers: McpTool = {
     const params: Record<string, string> = { offset: String(offset) };
     if (role !== undefined) params.role = String(role);
 
-    const data = await apiGet(`/groups/${login}/users`, params, "Get group users");
+    const data = await apiGet(`/groups/${encodeURIComponent(login)}/users`, params, "Get group users");
     // 语雀返回纯数组，包装成 { data: [...] } 让 wrapResult 正确 map
     const wrapped = Array.isArray(data) ? { data } : data;
     return handleApiCall(wrapped, formatGroupUser, raw);

@@ -45,8 +45,9 @@ export const noteUpdate: McpTool = {
 
     const payload: Record<string, unknown> = {};
     if (body !== undefined) {
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       payload.body = body;
-      payload.html = `<p>${body}</p>`;
+      payload.html = `<p>${esc(body)}</p>`;
       payload.source = body;
       payload.abstract = body.substring(0, 200);
     }

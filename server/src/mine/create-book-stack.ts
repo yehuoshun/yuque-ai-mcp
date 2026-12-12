@@ -14,6 +14,7 @@
 import type { McpTool } from "../common/types.js";
 import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
+import { requiredString } from "../common/validate.js";
 import { MINE_BASE, BOOK_STACKS_BASE } from "./common.js";
 
 export const mineCreateBookStack: McpTool = {
@@ -31,13 +32,10 @@ export const mineCreateBookStack: McpTool = {
   },
 
   async handler(args?: Record<string, unknown>) {
-    const name = args?.name as string | undefined;
-    if (!name) {
-      return {
-        content: [{ type: "text" as const, text: "错误：name 是必填参数" }],
-        isError: true,
-      };
-    }
+    // @validate
+    const __v = requiredString(args?.name, "name");
+    if (__v) return __v;
+    const name = args!.name as string;
     const rank = (args?.target_rank as number) ?? 0;
 
     // 1) 创建（语雀只给默认名）

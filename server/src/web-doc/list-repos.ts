@@ -107,7 +107,7 @@ export const webRepoList: McpTool = {
     // 上游 /api/books 实测忽略 offset/limit（limit=1 仍返回全部 787 条、约 715 KB），
     // 因此「返回条数 > 请求的 limit」说明上游没分页，必须在本地再切一刀，
     // 否则单次调用就能把整个书架塞进上下文（约 18 万 token）。
-    let honoredByUpstream = items.length <= limit;
+    const honoredByUpstream = items.length <= limit;
 
     // 同 list-docs：offset>0 且返回不足一页时再探一次 offset=0 的首页，
     // 首条相同说明上游无视 offset（/api/books 已知如此），此时不能假装返回第 offset 条。

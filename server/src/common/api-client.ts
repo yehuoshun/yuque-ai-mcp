@@ -28,7 +28,7 @@ function shouldRetry(res: Response | null): boolean {
 }
 
 /** 等待 N ms */
-function sleep(ms: number): Promise<void> {
+export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 

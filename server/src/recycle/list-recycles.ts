@@ -8,8 +8,8 @@
 import type { McpTool } from "../common/types.js";
 import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
-import { nonNegativeInt } from "../common/validate.js";
-import { MINE_BASE } from "./common.js";
+import { nonNegativeInt, positiveInt, maxValue } from "../common/validate.js";
+import { RECYCLE_BASE } from "./common.js";
 
 const RECYCLE_REFERER = "https://www.yuque.com/dashboard/recycles";
 
@@ -27,14 +27,16 @@ export const recycleList: McpTool = {
   },
 
   async handler(args) {
-    const __v = nonNegativeInt(args?.offset, "offset");
+    const __v = nonNegativeInt(args?.offset, "offset")
+      || positiveInt(args?.limit, "limit")
+      || maxValue(args?.limit, "limit", 100);
     if (__v) return __v;
     const offset = (args?.offset as number) ?? 0;
     const limit = Math.min((args?.limit as number) ?? 50, 100);
     const targetType = args?.target_type as string | undefined;
 
-    let url = `${MINE_BASE}?offset=${offset}&limit=${limit}`;
-    if (targetType) url += `&target_type=${targetType}`;
+    let url = `${RECYCLE_BASE}?offset=${offset}&limit=${limit}`;
+    if (targetType) url += `&target_type=${encodeURIComponent(targetType)}`;
 
     const result = await webRequest(url, { referer: RECYCLE_REFERER });
     if (isErrorResult(result)) return result;

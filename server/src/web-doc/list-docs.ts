@@ -104,7 +104,7 @@ export const webDocList: McpTool = {
 
     // total 原来是「本页条数」，调用方无法判断是否还有下一页；这里改成上游 total（拿不到则 null
     // 并标 total_is_partial），同时补 returned / has_more，超过 limit 的返回一律本地切片。
-    let honoredByUpstream = items.length <= limit;
+    const honoredByUpstream = items.length <= limit;
 
     // offset>0 且上游返回不足一页时，"是否真的从 offset 开始" 无法从条数判断：
     // /api/books 实测就忽略 offset（只吃 limit）。再探一次 offset=0 的首页，

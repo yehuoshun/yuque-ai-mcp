@@ -40,7 +40,7 @@ export const userGetGroups: McpTool = {
     const params: Record<string, string> = { offset: String(offset) };
     if (role !== undefined) params.role = String(role);
 
-    const data = await apiGet(`/users/${id}/groups`, params, "Get user groups");
+    const data = await apiGet(`/users/${encodeURIComponent(id)}/groups`, params, "Get user groups");
     return handleApiCall(data, formatUserGroup, raw);
   },
 };
