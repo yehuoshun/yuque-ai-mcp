@@ -26,6 +26,8 @@ import {
   sanitizeFilename,
   htmlToMarkdown,
   resolveExportDir,
+  ensureSafeExportDir,
+  writeNewTextFile,
 } from "../common/export-common.js";
 import { buildTocDocDirMap } from "./export-toc.js";
 import { buildIndexMd } from "./export-index.js";
@@ -137,9 +139,12 @@ export const repoExport: McpTool = {
 
     // ── 4. 创建输出目录 ──
     await mkdir(outputDir, { recursive: true });
+    await ensureSafeExportDir(outputDir);
     if (downloadImages) {
       await mkdir(imagesDir, { recursive: true });
       await mkdir(attachmentsDir, { recursive: true });
+      await ensureSafeExportDir(imagesDir);
+      await ensureSafeExportDir(attachmentsDir);
     }
 
     // ── 5. 逐个导出文档 ──
@@ -315,6 +320,7 @@ async function exportSingleDoc(
 
   const docDir = tocDir ? join(outputDir, tocDir) : outputDir;
   await mkdir(docDir, { recursive: true });
+  await ensureSafeExportDir(docDir);
 
   // tocDir 由 node:path join 生成，Windows 下是反斜杠；统一按两种分隔符切分并用 / 拼相对路径
   const relDepth = tocDir ? tocDir.split(/[\\/]/).filter(Boolean).map(() => "..").join("/") + "/" : "";
@@ -331,9 +337,6 @@ async function exportSingleDoc(
 
     const downloadResults = await mapLimit(resources, RESOURCE_DOWNLOAD_CONCURRENCY, async (res) => {
       const destPath = join(outputDir, res.localPath);
-      if (existsSync(destPath)) {
-        return { key: res.url, entry: { url: res.url, localPath: relDepth + res.localPath, success: true } };
-      }
       const result = await downloadFile(res.url, destPath, token);
       return {
         key: res.url,
@@ -381,7 +384,7 @@ async function exportSingleDoc(
     filePath = join(docDir, `${baseName}-${docMeta.id}.md`);
   }
   usedPaths.add(filePath);
-  await writeFile(filePath, frontmatter + markdown, "utf-8");
+  await writeNewTextFile(filePath, frontmatter + markdown);
 
   return {
     doc_id: docMeta.id,

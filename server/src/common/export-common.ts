@@ -4,8 +4,13 @@
  * 被 export-repo.ts（批量导出）和 export-doc.ts（单篇导出）共享。
  */
 
-import { writeFile } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { open, realpath, unlink, writeFile } from "node:fs/promises";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { Readable, Transform, Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { unescapeHtml } from "./text-utils.js";
 import { fetchWithRetry } from "./api-client.js";
 
@@ -16,19 +21,56 @@ import { fetchWithRetry } from "./api-client.js";
  * 三个导出工具（export_repo / export_doc / export_resources）共用，
  * 避免「只给 export_repo 加了围栏、另外两个仍可写任意绝对路径」的绕过面。
  */
+function isPathInside(root: string, candidate: string): boolean {
+  const rel = relative(root, candidate);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
 export function resolveExportDir(rawOutputDir: string): { dir: string; error?: string } {
   const root = resolve(process.env.YUQUE_EXPORT_ROOT || process.cwd());
   // 根目录本身是文件系统根时，围栏等于失效（任何绝对路径都在它之下），直接拒绝
   if (root === resolve(root, sep)) {
     return { dir: root, error: "YUQUE_EXPORT_ROOT 不能是文件系统根目录，请指定一个具体的导出根（如 D:/yuque-export 或 /data/yuque）" };
   }
-  // 根目录在 POSIX 下是 "/"，直接用 root + sep 会变成 "//"，把合法子路径误判为越界
-  const base = root.endsWith(sep) ? root : root + sep;
   const dir = resolve(root, rawOutputDir);
-  if (dir !== root && !dir.startsWith(base)) {
+  if (!isPathInside(root, dir)) {
     return { dir, error: `output_dir 必须位于 ${root} 之内（可设置 YUQUE_EXPORT_ROOT 放宽）: ${dir}` };
   }
   return { dir };
+}
+
+/**
+ * mkdir 之后再次校验真实路径，阻止导出根内的 symlink / junction 把写入引向根外。
+ * 返回 outputDir 的真实路径；同时逐级检查到根目录之间的现存父目录。
+ */
+export async function ensureSafeExportDir(outputDir: string): Promise<string> {
+  const rootGuard = resolveExportDir(".");
+  if (rootGuard.error) throw new Error(rootGuard.error);
+  const [realRoot, realOutput] = await Promise.all([realpath(rootGuard.dir), realpath(outputDir)]);
+  if (!isPathInside(realRoot, realOutput)) {
+    throw new Error(`导出目录的真实路径越过 YUQUE_EXPORT_ROOT: ${realOutput}`);
+  }
+  let parent = dirname(realOutput);
+  while (parent !== realRoot && isPathInside(realRoot, parent)) {
+    const checkedParent = await realpath(parent);
+    if (!isPathInside(realRoot, checkedParent)) {
+      throw new Error(`导出父目录的真实路径越过 YUQUE_EXPORT_ROOT: ${checkedParent}`);
+    }
+    parent = dirname(checkedParent);
+  }
+  return realOutput;
+}
+
+/** 普通文档独占创建：既有用户文件（包括符号链接）一律不覆盖。 */
+export async function writeNewTextFile(filePath: string, content: string): Promise<void> {
+  try {
+    await writeFile(filePath, content, { encoding: "utf-8", flag: "wx" });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+      throw new Error(`文件已存在，拒绝覆盖: ${filePath}`);
+    }
+    throw err;
+  }
 }
 
 // ─── 资源提取 ─────────────────────────────────────────
@@ -43,6 +85,7 @@ export interface ResourceRef {
 export function extractResources(bodyHtml: string): ResourceRef[] {
   const resources: ResourceRef[] = [];
   const seen = new Set<string>();
+  const usedPaths = new Map<string, string>();
 
   // 提取 <img src="...">
   const imgRegex = /<img[^>]+src="([^"]+)"/gi;
@@ -51,7 +94,7 @@ export function extractResources(bodyHtml: string): ResourceRef[] {
     const url = match[1];
     if (seen.has(url)) continue;
     seen.add(url);
-    const name = urlToFilename(url);
+    const name = urlToFilename(url, usedPaths);
     resources.push({ url, localPath: join("images", name), type: "image" });
   }
 
@@ -61,24 +104,35 @@ export function extractResources(bodyHtml: string): ResourceRef[] {
     const url = match[1];
     if (seen.has(url)) continue;
     seen.add(url);
-    const name = urlToFilename(url);
+    const name = urlToFilename(url, usedPaths);
     resources.push({ url, localPath: join("images", name), type: "image" });
   }
 
   return resources;
 }
 
-/** URL → 安全文件名 */
-function urlToFilename(url: string): string {
+/** URL → 清理后的稳定文件名；完整 URL 摘要避免 query/basename 碰撞。 */
+function urlToFilename(url: string, usedPaths: Map<string, string>): string {
+  const digest = createHash("sha256").update(url).digest("hex");
+  let base = "file";
   try {
-    const parsed = new URL(url);
-    const pathname = parsed.pathname;
-    const base = pathname.split("/").pop() || "file";
-    const clean = base.split("?")[0];
-    return clean || `file_${Date.now()}`;
+    base = new URL(url).pathname.split("/").pop() || "file";
   } catch {
-    return `file_${Date.now()}`;
+    // 非法 URL 后续会被下载白名单拒绝，仍生成确定性、安全的映射。
   }
+  const clean = sanitizeFilename(base);
+  const extension = extname(clean);
+  const stem = extension ? clean.slice(0, -extension.length) : clean;
+  let name = `${stem || "file"}-${digest.slice(0, 16)}${extension}`;
+  // 极短摘要碰撞时扩为完整 SHA256，保证不同 URL 不共享目的路径。
+  if (usedPaths.has(name) && usedPaths.get(name) !== url) {
+    name = `${stem || "file"}-${digest}${extension}`;
+  }
+  if (usedPaths.has(name) && usedPaths.get(name) !== url) {
+    throw new Error(`资源 URL 的文件名映射冲突: ${url}`);
+  }
+  usedPaths.set(name, url);
+  return name;
 }
 
 // ─── 图片下载 ─────────────────────────────────────────
@@ -114,6 +168,8 @@ export interface DownloadResult {
   url: string;
   localPath: string;
   success: boolean;
+  /** true 表示本轮新建；false 表示已有同内容文件被复用。 */
+  created?: boolean;
   error?: string;
 }
 
@@ -138,6 +194,35 @@ export function isTrustedResourceUrl(raw: string): boolean {
   return TRUSTED_RESOURCE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
+export const RESOURCE_MAX_BYTES = 50 * 1024 * 1024;
+
+function bodyToNodeStream(body: NonNullable<Response["body"]>): Readable {
+  return Readable.fromWeb(body as NodeReadableStream);
+}
+
+function createLimitedHasher() {
+  const hash = createHash("sha256");
+  let size = 0;
+  const limiter = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      size += chunk.length;
+      if (size > RESOURCE_MAX_BYTES) {
+        callback(new Error(`资源超过 ${RESOURCE_MAX_BYTES} 字节上限`));
+        return;
+      }
+      hash.update(chunk);
+      callback(null, chunk);
+    },
+  });
+  return { limiter, digest: () => hash.digest("hex") };
+}
+
+async function hashFile(filePath: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(filePath)) hash.update(chunk as Buffer);
+  return hash.digest("hex");
+}
+
 export async function downloadFile(
   url: string,
   destPath: string,
@@ -152,15 +237,52 @@ export async function downloadFile(
       headers: {
         "User-Agent": "yuque-ai-mcp/2.1.0",
       },
+      redirect: "manual",
     }, `Download: ${url}`);
 
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel();
+      return { url, localPath: destPath, success: false, error: `拒绝资源重定向 [${res.status}]` };
+    }
     if (!res.ok) {
+      await res.body?.cancel();
       return { url, localPath: destPath, success: false, error: `HTTP ${res.status}` };
     }
+    const declaredSize = Number(res.headers.get("content-length") || 0);
+    if (declaredSize > RESOURCE_MAX_BYTES) {
+      await res.body?.cancel();
+      return { url, localPath: destPath, success: false, error: `资源超过 ${RESOURCE_MAX_BYTES} 字节上限` };
+    }
+    if (!res.body) return { url, localPath: destPath, success: false, error: "资源响应无正文" };
 
-    const buffer = Buffer.from(await res.arrayBuffer());
-    await writeFile(destPath, buffer);
-    return { url, localPath: destPath, success: true };
+    let handle;
+    try {
+      handle = await open(destPath, "wx");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      // 不替换已有文件：只流式计算新内容摘要，与既有文件比对。
+      const { limiter, digest } = createLimitedHasher();
+      await pipeline(bodyToNodeStream(res.body), limiter, new Writable({
+        write(_chunk, _encoding, callback) { callback(); },
+      }));
+      const existingDigest = await hashFile(destPath);
+      if (existingDigest !== digest()) {
+        return { url, localPath: destPath, success: false, error: `资源已存在且内容不同，拒绝覆盖: ${destPath}` };
+      }
+      return { url, localPath: destPath, success: true, created: false };
+    }
+
+    let completed = false;
+    try {
+      const { limiter } = createLimitedHasher();
+      await pipeline(bodyToNodeStream(res.body), limiter, handle.createWriteStream({ autoClose: false }));
+      completed = true;
+      return { url, localPath: destPath, success: true, created: true };
+    } finally {
+      await handle.close();
+      // 仅清理由本次 wx 独占创建且未写完的文件，绝不删除既有文件。
+      if (!completed) await unlink(destPath).catch(() => undefined);
+    }
   } catch (err) {
     return {
       url,

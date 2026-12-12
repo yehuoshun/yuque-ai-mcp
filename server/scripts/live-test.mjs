@@ -6,25 +6,26 @@
  * 这个脚本要证明「工具真的能在真账号上把知识库建出来、文档写进去、目录挪动、搜索命中、附件传上去」。
  *
  * 用法：
- *   YUQUE_LIVE_CONFIG=/path/to/config.json node scripts/live-test.mjs [--cleanup] [--out DIR]
- *   --cleanup  跑完删除临时知识库（默认保留，方便回看；删库不可逆）
- * 产物目录默认在系统临时目录（os.tmpdir()/yuque-live-e2e-<时间戳>），不落仓库内，防止真机产物被误提交；--out 可覆盖。
+ *   YUQUE_LIVE_CONFIG=/path/to/config.json node scripts/live-test.mjs [--keep-repo] [--out DIR]
+ *   --keep-repo  显式保留临时知识库（默认删除；清理失败会 FAIL，删库不可逆）
+ *   --allow-note-residue  额外创建/更新小记；API 无删除能力，测试后需自行在 UI 清理（默认跳过）
+ * 产物默认在工作区根 tmp/yuque-ai-mcp/live-e2e-<时间戳>，不落仓库内，防止真机产物被误提交；--out 可覆盖。
  * 前置：dist 已构建（npm run build）；config 里要有 token，web 类检查需要 cookie/ctoken。
  * 退出码：0 = 全过（或仅 SKIP）；1 = 有 FAIL。
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { mkdirSync, writeFileSync, existsSync, statSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serverRoot = resolve(here, "..");
 const argv = process.argv.slice(2);
-const cleanup = argv.includes("--cleanup");
+const keepRepo = argv.includes("--keep-repo");
 const outIdx = argv.indexOf("--out");
-const OUT = outIdx !== -1 ? argv[outIdx + 1] : resolve(tmpdir(), "yuque-live-e2e-" + Date.now());
+const OUT = outIdx !== -1 ? resolve(argv[outIdx + 1]) : resolve(serverRoot, "../../../tmp/yuque-ai-mcp/live-e2e-" + Date.now());
 const CFG = process.env.YUQUE_LIVE_CONFIG || resolve(process.cwd(), "yuque-config.json");
 
 if (!existsSync(CFG)) {
@@ -65,11 +66,72 @@ async function call(name, args = {}) {
 const payload = (r) => (r.obj && typeof r.obj === "object" && "data" in r.obj ? r.obj.data : r.obj);
 const pick = (o, k) => (o && typeof o === "object" ? (o[k] ?? (o.data ? o.data[k] : undefined)) : undefined);
 const deep = (o, path) => path.split(".").reduce((acc, k) => (acc == null ? acc : acc[k]), o);
-const isCookieIssue = (r) => /cookie|ctoken|NO_COOKIE|未配置/i.test(r.text);
+const arrayPayload = (r) => Array.isArray(payload(r)) ? payload(r) : (payload(r)?.data ?? []);
+const isCookieIssue = (r) => r.isError && /\bNO_COOKIE\b|cookie_required|ctoken_required|Cookie required|未配置.*(?:cookie|ctoken)/i.test(r.text);
+const isNotFound = (r) => r.isError && /\b404\b|book_not_found|Not found — entity does not exist/i.test(r.text);
 const MARK = "LIVE-E2E-" + Date.now().toString(36).toUpperCase();
 
 let bookId = null;
+let bookSlug = "";
 let login = null;
+
+/** 清理只针对本次 bookId；活跃空间与回收站均回读，任一非预期错误均 FAIL。 */
+async function cleanupLiveRepo() {
+  if (!bookId || bookId === "undefined") return;
+  if (keepRepo) {
+    add("默认清理临时库", "skip", "显式传入 --keep-repo，保留 book_id=" + bookId);
+    return;
+  }
+
+  let docsCleanupOk = true;
+  const active = await call("yuque_list_docs", { book_id: bookId, offset: 0, limit: 100 });
+  const activeDocs = arrayPayload(active);
+  if (active.isError) {
+    docsCleanupOk = false;
+  } else {
+    for (const doc of activeDocs) {
+      const deleted = await call("yuque_delete_doc", { book_id: bookId, id: String(doc.id), confirm: "DELETE" });
+      if (deleted.isError) docsCleanupOk = false;
+    }
+  }
+  const activeAfter = await call("yuque_list_docs", { book_id: bookId, offset: 0, limit: 100 });
+  const remaining = arrayPayload(activeAfter);
+  add("清理本次全部文档（含复制/导入）", docsCleanupOk && !activeAfter.isError && remaining.length === 0,
+    active.isError ? "清理前列表失败: " + active.text : activeAfter.isError ? "清理后列表失败: " + activeAfter.text : `remaining=${remaining.length} deleted_ok=${docsCleanupOk}`);
+
+  const dr = await call("yuque_delete_repo", { book_id: bookId, confirm: "DELETE" });
+  add("delete_repo 删除临时库", !dr.isError, dr.text.slice(0, 100));
+
+  const repos = await call("yuque_list_repos", { login, offset: 0, limit: 100 });
+  const repoItems = arrayPayload(repos);
+  add("回读用户 repos 不含临时库", !repos.isError && !repoItems.some((repo) => String(repo.id) === String(bookId)),
+    repos.isError ? repos.text : `returned=${repoItems.length}`);
+
+  const repoDocs = await call("yuque_list_docs", { book_id: bookId, offset: 0, limit: 100 });
+  const repoDocsOk = isNotFound(repoDocs) || (!repoDocs.isError && arrayPayload(repoDocs).length === 0);
+  add("回读已删 repo docs（仅 404 可视为不存在）", repoDocsOk,
+    isNotFound(repoDocs) ? "404/not-found" : repoDocs.isError ? repoDocs.text : `remaining=${arrayPayload(repoDocs).length}`);
+
+  const recycleFilter = (item) => String(item?.book?.id ?? item?.target_id ?? "") === String(bookId);
+  const rec = await call("yuque_list_recycles", { limit: 100 });
+  if (isCookieIssue(rec)) {
+    add("回收站清理与回读", "skip", "缺 cookie/ctoken；待主审真机处理 book_id=" + bookId);
+  } else if (rec.isError) {
+    add("回收站清理与回读", false, rec.text);
+  } else {
+    const targets = (payload(rec)?.items ?? []).filter(recycleFilter);
+    let destroyOk = true;
+    for (const item of targets) {
+      const destroyed = await call("yuque_destroy_recycle", { recycle_id: String(item.id), confirm: "DELETE" });
+      if (destroyed.isError) destroyOk = false;
+    }
+    add("销毁本次 bookId 的回收站项", destroyOk, `targets=${targets.length}`);
+    const recAfter = await call("yuque_list_recycles", { limit: 100 });
+    const left = recAfter.isError ? null : (payload(recAfter)?.items ?? []).filter(recycleFilter);
+    add("回读回收站无本次测试项", !recAfter.isError && left.length === 0,
+      recAfter.isError ? recAfter.text : `remaining=${left.length}`);
+  }
+}
 
 try {
   // ── 0. 连通性 ──
@@ -78,10 +140,11 @@ try {
 
   const me = await call("yuque_get_user");
   login = pick(payload(me), "login");
-  add("get_user 拿到账号", !me.isError && !!login, "login=" + login);
+  add("get_user 拿到账号", !me.isError && !!login, "login=" + login + (me.isError ? " error=" + me.text.slice(0, 160) : ""));
+  if (me.isError || !login) throw new Error("获取当前用户失败，未创建任何知识库: " + me.text.slice(0, 200));
 
   // ── 1. 建临时知识库 ──
-  const slug = "mcp-live-" + Date.now().toString().slice(-8);
+  const slug = bookSlug = "mcp-live-" + Date.now().toString().slice(-8);
   const created = await call("yuque_create_repo", {
     login, name: "MCP 真机测试 " + MARK, slug, public: 0,
     description: "临时测试库（live-test.mjs 自动创建）",
@@ -134,6 +197,36 @@ try {
   const expPath = pick(payload(exported), "file") ?? pick(payload(exported), "path");
   const expOk = !exported.isError && expPath && existsSync(expPath) && statSync(expPath).size > 0;
   add("export_doc 落盘且非空", expOk, expPath ? expPath + " (" + statSync(expPath).size + "B)" : exported.text.slice(0, 120));
+  const hashFile = () => expPath && existsSync(expPath) ? createHash("sha256").update(readFileSync(expPath)).digest("hex") : "";
+  const exportHash = hashFile();
+  const exportAgain = await call("yuque_export_doc", { id: docs[0].id, book_id: bookId, output_dir: exportDir });
+  add("export_doc 防覆盖且原文件 hash 不变", expOk && exportAgain.isError && !!exportHash && hashFile() === exportHash,
+    `first=${exportHash.slice(0, 12)} second_isError=${exportAgain.isError} detail=${exportAgain.text.slice(0, 100)}`);
+
+  const repoExportDir = resolve(OUT, "export-repo-" + MARK);
+  const repoExported = await call("yuque_export_repo", { book_id: bookId, output_dir: repoExportDir, download_images: false });
+  const repoSummary = pick(payload(repoExported), "summary");
+  add("export_repo 整库导出到唯一目录", !repoExported.isError && repoSummary?.total_docs >= 3 && repoSummary?.ok === repoSummary?.total_docs && repoSummary?.error === 0,
+    JSON.stringify(repoSummary ?? repoExported.text.slice(0, 120)));
+
+  const directCopy = await call("yuque_copy_repo", {
+    target_book_id: bookId,
+    documents: [{ title: "COPY-DIRECT-" + MARK, body: MARK + "-COPY-DIRECT", format: "markdown", paths: ["COPY-DIRECT"] }],
+  });
+  add("copy_repo 接受直接对象 documents", !directCopy.isError && pick(payload(directCopy), "total_copies") === 1 && pick(payload(directCopy), "total_failed") === 0,
+    directCopy.text.slice(0, 160));
+  const legacyDocuments = JSON.stringify([{ title: "COPY-LEGACY-" + MARK, body: MARK + "-COPY-LEGACY", format: "markdown", paths: ["COPY-LEGACY"] }]);
+  const legacyCopy = await call("yuque_copy_repo", { target_book_id: bookId, documents: legacyDocuments });
+  add("copy_repo 接受旧 JSON 字符串 documents", !legacyCopy.isError && pick(payload(legacyCopy), "total_copies") === 1 && pick(payload(legacyCopy), "total_failed") === 0,
+    legacyCopy.text.slice(0, 160));
+
+  const imported = await call("yuque_import_url", { book_id: bookId, url: "https://example.com/", paths: ["IMPORT-URL"], title: "IMPORT-" + MARK });
+  if (imported.isError && /FETCH_URL_(?:FAILED|ERROR)/.test(imported.text)) {
+    add("import_url 抓取 example.com 并建文档", "skip", "外部 example.com 不可用: " + imported.text.slice(0, 120));
+  } else {
+    add("import_url 抓取 example.com 并建文档", !imported.isError && pick(payload(imported), "success") === 1 && pick(payload(imported), "failed") === 0,
+      imported.text.slice(0, 180));
+  }
 
   // paths: [] = 复制到知识库根目录（不建目录、不挂 TOC），结果在 results[0]
   const copied = await call("yuque_copy_doc", {
@@ -175,20 +268,25 @@ try {
 
   // ── 5. 搜索 ──
   const search = await call("yuque_search", { q: MARK, type: "doc" });
-  add("search 无错返回", !search.isError, "len=" + search.text.length + " hit=" + (search.text.includes(MARK) ? "yes" : "no"));
+  add("search 必须命中本次 MARK", !search.isError && search.text.includes(MARK), "len=" + search.text.length + " hit=" + (search.text.includes(MARK) ? "yes" : "no"));
 
   // ── 6. 小记 ──
-  const note = await call("yuque_create_note", { body: "# 小记\n\n" + MARK + "-NOTE" });
-  const noteId = String(pick(payload(note), "id") ?? "");
-  add("create_note", !note.isError && !!noteId && noteId !== "undefined", "id=" + noteId);
-  if (noteId && noteId !== "undefined") {
-    const gn = await call("yuque_get_note", { note_id: noteId });
-    add("get_note 读到正文", !gn.isError && gn.text.includes(MARK + "-NOTE"), "len=" + gn.text.length);
-    const un = await call("yuque_update_note", { note_id: noteId, body: "# 小记改\n\n" + MARK + "-NOTE2" });
-    const gn2 = await call("yuque_get_note", { note_id: noteId });
-    add("update_note 生效", !un.isError && gn2.text.includes(MARK + "-NOTE2"), "detail=" + un.text.slice(0, 80));
-    const ln = await call("yuque_list_notes", { limit: 20 });
-    add("list_notes 能列出", !ln.isError, "len=" + ln.text.length);
+  // 当前小记 API 没有删除工具，默认不创建无法由本脚本清理的全局小记。
+  if (argv.includes("--allow-note-residue")) {
+    const note = await call("yuque_create_note", { body: "# 小记\n\n" + MARK + "-NOTE" });
+    const noteId = String(pick(payload(note), "id") ?? "");
+    add("create_note（显式允许残留）", !note.isError && !!noteId && noteId !== "undefined", "id=" + noteId);
+    if (noteId && noteId !== "undefined") {
+      const gn = await call("yuque_get_note", { note_id: noteId });
+      add("get_note 读到正文", !gn.isError && gn.text.includes(MARK + "-NOTE"), "len=" + gn.text.length);
+      const un = await call("yuque_update_note", { note_id: noteId, body: "# 小记改\n\n" + MARK + "-NOTE2" });
+      const gn2 = await call("yuque_get_note", { note_id: noteId });
+      add("update_note 生效", !un.isError && gn2.text.includes(MARK + "-NOTE2"), "detail=" + un.text.slice(0, 80));
+      const ln = await call("yuque_list_notes", { limit: 20 });
+      add("list_notes 能列出", !ln.isError, "len=" + ln.text.length);
+    }
+  } else {
+    add("小记写测试", "skip", "API 无删除能力；如需测试请显式传 --allow-note-residue 并自行清理");
   }
 
   // ── 7. 附件上传（需要 cookie） ──
@@ -211,28 +309,20 @@ try {
 
   // ── 9. 统计 ──
   const stat = await call("yuque_get_book_statistics", { login, name: slug });
-  // token 缺 statistic:read 时上游返回 Unauthorized，属权限而非代码问题
-  if (/statistic:read|Unauthorized/i.test(stat.text)) add("get_book_statistics", "skip", "token 缺 statistic:read 权限");
+  // 仅明确缺少 statistic scope 才 SKIP；普通 401、500 或错误正文中的 cookie 字样均 FAIL。
+  if (stat.isError && /statistic:read|scope_insufficient/i.test(stat.text)) add("get_book_statistics", "skip", "token 缺 statistic:read 权限");
   else add("get_book_statistics 无错", !stat.isError, "len=" + stat.text.length);
 
   // ── 10. 删除单篇（回收站） ──
   const del = await call("yuque_delete_doc", { book_id: bookId, id: docs[2].id, confirm: "DELETE" });
   const listed2 = await call("yuque_list_docs", { book_id: bookId, offset: 0, limit: 100 });
   const listed2Arr = Array.isArray(payload(listed2)) ? payload(listed2) : (payload(listed2)?.data ?? []);
-  add("delete_doc 后不再出现在列表", !del.isError && !listed2Arr.map((d) => String(d.id)).includes(docs[2].id), "after=" + listed2Arr.length);
-  const rec = await call("yuque_list_recycles", { limit: 20 });
-  add("list_recycles 无错", !rec.isError, "len=" + rec.text.length);
-
-  // ── 11. 清理 ──
-  if (cleanup) {
-    const dr = await call("yuque_delete_repo", { book_id: bookId, confirm: "DELETE" });
-    add("delete_repo 删除临时库", !dr.isError, dr.text.slice(0, 100));
-  } else {
-    add("delete_repo 删除临时库", "skip", "未传 --cleanup，保留 book_id=" + bookId);
-  }
+  add("delete_doc 后回读成功且不再列出", !del.isError && !listed2.isError && !listed2Arr.map((d) => String(d.id)).includes(docs[2].id),
+    listed2.isError ? listed2.text : "after=" + listed2Arr.length);
 } catch (e) {
   add("脚本中断", false, e?.message ?? String(e));
 } finally {
+  try { await cleanupLiveRepo(); } catch (e) { add("清理临时库中断", false, e?.message ?? String(e)); }
   const pass = checks.filter((c) => c.ok === true).length;
   const fail = checks.filter((c) => c.ok === false).length;
   const skip = checks.filter((c) => c.ok === "skip").length;
