@@ -14,7 +14,7 @@
 import type { McpTool } from "../common/types.js";
 import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
-import { positiveInt, maxValue, nonNegativeInt } from "../common/validate.js";
+import { positiveInt, maxValue, nonNegativeInt, optId, toIdNum } from "../common/validate.js";
 
 const BOOK_REFERER = "https://www.yuque.com/dashboard/books";
 
@@ -74,10 +74,11 @@ export const webRepoList: McpTool = {
     // @validate
     const __v = positiveInt(args?.limit, "limit")
       || maxValue(args?.limit, "limit", 100)
-      || nonNegativeInt(args?.offset, "offset");
+      || nonNegativeInt(args?.offset, "offset")
+      || optId(args?.user_id, "user_id");
     if (__v) return __v;
 
-    let userId = args?.user_id ? Number(args?.user_id) : undefined;
+    let userId = args?.user_id ? toIdNum(args?.user_id) : undefined;
     const offset = (args?.offset as number) ?? 0;
     const limit = (args?.limit as number) ?? 100;
     const raw = args?.raw as boolean | undefined;
