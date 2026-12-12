@@ -9,8 +9,9 @@ jobs:
   notify:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
-      - uses: yehuoshun/yehuoshun-notify@latest
+      # 锁定完整 commit SHA（对应 latest tag = cd1a872），防止 action 更新/被篡改后自动在 CI 执行
+      - uses: yehuoshun/yehuoshun-notify@cd1a87229aac20a77ddf85ed7164eb1d9326ea53
         with:
           webhook: ${{ secrets.DINGTALK_WEBHOOK }}
