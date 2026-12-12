@@ -18,7 +18,13 @@ const pkg = JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf-
 const VERSION = pkg.version;
 
 function createMcpServer() {
-  const server = new McpServer({ name: "yuque-ai-mcp", version: VERSION });
+  // maxToolInputElements：GHSA-46jr-4wx8-v453 的官方缓解项（SDK >=1.32.0）。
+  // 限制单个 tools/call arguments 的数组元素+对象成员总数，攻击者无法用一个
+  // 超大/超深参数体在校验阶段耗尽内存。10 万对正常语雀操作足够宽裕。
+  const server = new McpServer(
+    { name: "yuque-ai-mcp", version: VERSION },
+    { maxToolInputElements: 100_000 },
+  );
   registerAllTools(server);
   return server;
 }

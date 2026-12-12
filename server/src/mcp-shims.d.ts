@@ -4,6 +4,8 @@ declare module "@modelcontextprotocol/sdk/server/mcp.js" {
 
   interface McpServerOptions {
     capabilities?: Record<string, unknown>;
+    /** GHSA-46jr-4wx8-v453 缓解项（SDK >=1.32.0）：单个 tools/call arguments 的元素总数上限 */
+    maxToolInputElements?: number;
   }
 
   interface ToolRegistration {
