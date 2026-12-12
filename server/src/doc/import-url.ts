@@ -7,10 +7,10 @@
  */
 
 import type { McpTool } from "../common/types.js";
-import { apiPost, isErrorResult, fetchWithRetry } from "../common/api-client.js";
+import { fetchWithRetry } from "../common/api-client.js";
 import { requiredString, check, idsArgToArray } from "../common/validate.js";
-import { ensureDirectoryPath, appendDocToToc } from "../common/toc-ops.js";
 import { appendSourceLink } from "../common/copy-common.js";
+import { createDocUnderPath } from "./import-file-utils.js";
 import { extractAndCleanContent, appendSourceLinkByFormat } from "../common/html-cleaner.js";
 
 export const docImportUrl: McpTool = {
@@ -139,34 +139,7 @@ export const docImportUrl: McpTool = {
     const results: Array<{ path: string; doc_id?: number; slug?: string; error?: string }> = [];
 
     for (const path of paths) {
-      try {
-        const dirResult = await ensureDirectoryPath(bookId, path);
-        if (!dirResult.uuid) {
-          results.push({ path, error: dirResult.error || "目录创建失败" });
-          continue;
-        }
-        const dirUuid = dirResult.uuid;
-
-        const payload: Record<string, unknown> = { title, body: finalBody, format };
-        const data = await apiPost(`/repos/${bookId}/docs`, payload, `Import URL doc to ${path}`);
-        if (isErrorResult(data)) {
-          const errMsg = (data as { content?: Array<{ text: string }> }).content?.[0]?.text || "Unknown error";
-          results.push({ path, error: errMsg });
-          continue;
-        }
-
-        const newDoc = (data as { data?: { id: number; slug: string } }).data;
-        if (!newDoc?.id) {
-          results.push({ path, error: "文档创建返回无 ID" });
-          continue;
-        }
-
-        // 挂到目录节点下
-        const { warning } = await appendDocToToc(bookId, newDoc.id, dirUuid);
-        results.push({ path, doc_id: newDoc.id, slug: newDoc.slug, ...(warning ? { warning } : {}) });
-      } catch (err) {
-        results.push({ path, error: err instanceof Error ? err.message : String(err) });
-      }
+      results.push(await createDocUnderPath(bookId, path, { title, body: finalBody, format }, `Import URL doc to ${path}`));
     }
 
     return {
