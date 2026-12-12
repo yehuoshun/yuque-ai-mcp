@@ -9,14 +9,14 @@
 import { readFileSync, existsSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import type { McpTool } from "../common/types.js";
-import { apiGet, apiPost, isErrorResult } from "../common/api-client.js";
+import { apiGet, isErrorResult } from "../common/api-client.js";
 import { requiredString, oneOf, check, idsArgToArray } from "../common/validate.js";
 import { loadConfig } from "../common/config.js";
-import { ensureDirectoryPath, appendDocToToc } from "../common/toc-ops.js";
 import {
   type ImportMode,
   extractLocalRefs,
   processAssets,
+  createDocUnderPath,
 } from "./import-file-utils.js";
 
 /**
@@ -203,35 +203,7 @@ export const docImportFile: McpTool = {
     const results: Array<{ path: string; doc_id?: number; slug?: string; error?: string }> = [];
 
     for (const path of paths) {
-      try {
-        const dirResult = await ensureDirectoryPath(bookId, path);
-        if (!dirResult.uuid) {
-          results.push({ path, error: dirResult.error || "目录创建失败" });
-          continue;
-        }
-        const dirUuid = dirResult.uuid;
-
-        const payload: Record<string, unknown> = { title, body: finalBody, format };
-        if (slug) payload.slug = slug;
-
-        const data = await apiPost(`/repos/${bookId}/docs`, payload, `Import file doc to ${path}`);
-        if (isErrorResult(data)) {
-          const errMsg = (data as { content?: Array<{ text: string }> }).content?.[0]?.text || "Unknown error";
-          results.push({ path, error: errMsg });
-          continue;
-        }
-
-        const newDoc = (data as { data?: { id: number; slug: string } }).data;
-        if (!newDoc?.id) {
-          results.push({ path, error: "文档创建返回无 ID" });
-          continue;
-        }
-
-        const { warning } = await appendDocToToc(bookId, newDoc.id, dirUuid);
-        results.push({ path, doc_id: newDoc.id, slug: newDoc.slug, ...(warning ? { warning } : {}) });
-      } catch (err) {
-        results.push({ path, error: err instanceof Error ? err.message : String(err) });
-      }
+      results.push(await createDocUnderPath(bookId, path, { title, body: finalBody, format, ...(slug ? { slug } : {}) }, `Import file doc to ${path}`));
     }
 
     return {

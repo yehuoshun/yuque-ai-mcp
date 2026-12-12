@@ -9,8 +9,8 @@
 import type { McpTool } from "../common/types.js";
 import { apiPost, isErrorResult } from "../common/api-client.js";
 import { requiredString, check, idsArgToArray } from "../common/validate.js";
-import { ensureDirectoryPath, appendDocToToc } from "../common/toc-ops.js";
 import { appendSourceLink } from "../common/copy-common.js";
+import { createDocUnderPath } from "./import-file-utils.js";
 
 export const docCopySingle: McpTool = {
   name: "yuque_copy_doc",
@@ -117,34 +117,7 @@ export const docCopySingle: McpTool = {
     const results: Array<{ path: string; doc_id?: number; slug?: string; error?: string }> = [];
 
     for (const path of paths) {
-      try {
-        const dirResult = await ensureDirectoryPath(targetBookId, path);
-        if (!dirResult.uuid) {
-          results.push({ path, error: dirResult.error || "目录创建失败" });
-          continue;
-        }
-        const dirUuid = dirResult.uuid;
-
-        const payload: Record<string, unknown> = { title, body, format };
-        const data = await apiPost(`/repos/${targetBookId}/docs`, payload, `Copy doc to ${path}`);
-        if (isErrorResult(data)) {
-          const errMsg = (data as { content?: Array<{ text: string }> }).content?.[0]?.text || "Unknown error";
-          results.push({ path, error: errMsg });
-          continue;
-        }
-
-        const newDoc = (data as { data?: { id: number; slug: string } }).data;
-        if (!newDoc?.id) {
-          results.push({ path, error: "文档创建返回无 ID" });
-          continue;
-        }
-
-        // 挂到目录节点下
-        const { warning } = await appendDocToToc(targetBookId, newDoc.id, dirUuid);
-        results.push({ path, doc_id: newDoc.id, slug: newDoc.slug, ...(warning ? { warning } : {}) });
-      } catch (err) {
-        results.push({ path, error: err instanceof Error ? err.message : String(err) });
-      }
+      results.push(await createDocUnderPath(targetBookId, path, { title, body, format }, `Copy doc to ${path}`));
     }
 
     const summary = {
