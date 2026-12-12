@@ -70,12 +70,17 @@ const arrayPayload = (r) => Array.isArray(payload(r)) ? payload(r) : (payload(r)
 const isCookieIssue = (r) => r.isError && /\bNO_COOKIE\b|cookie_required|ctoken_required|Cookie required|未配置.*(?:cookie|ctoken)/i.test(r.text);
 const isNotFound = (r) => r.isError && /\b404\b|book_not_found|Not found — entity does not exist/i.test(r.text);
 const MARK = "LIVE-E2E-" + Date.now().toString(36).toUpperCase();
+const SEARCH_TOKEN = "E2E" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase();
 
 let bookId = null;
 let bookSlug = "";
 let login = null;
 
-/** 清理只针对本次 bookId；活跃空间与回收站均回读，任一非预期错误均 FAIL。 */
+/** 测试项刚删除，位于回收站最新一页；只按本次 bookId 过滤，不扫描或销毁其他项目。 */
+async function listRecentRecycles() {
+  return call("yuque_list_recycles", { offset: 0, limit: 100 });
+}
+
 async function cleanupLiveRepo() {
   if (!bookId || bookId === "undefined") return;
   if (keepRepo) {
@@ -113,21 +118,25 @@ async function cleanupLiveRepo() {
     isNotFound(repoDocs) ? "404/not-found" : repoDocs.isError ? repoDocs.text : `remaining=${arrayPayload(repoDocs).length}`);
 
   const recycleFilter = (item) => String(item?.book?.id ?? item?.target_id ?? "") === String(bookId);
-  const rec = await call("yuque_list_recycles", { limit: 100 });
+  const rec = await listRecentRecycles();
   if (isCookieIssue(rec)) {
     add("回收站清理与回读", "skip", "缺 cookie/ctoken；待主审真机处理 book_id=" + bookId);
   } else if (rec.isError) {
     add("回收站清理与回读", false, rec.text);
   } else {
     const targets = (payload(rec)?.items ?? []).filter(recycleFilter);
-    let destroyOk = true;
+    let destroySucceeded = 0;
+    let destroyFailed = 0;
     for (const item of targets) {
       const destroyed = await call("yuque_destroy_recycle", { recycle_id: String(item.id), confirm: "DELETE" });
-      if (destroyed.isError) destroyOk = false;
+      if (destroyed.isError) destroyFailed += 1;
+      else destroySucceeded += 1;
     }
-    add("销毁本次 bookId 的回收站项", destroyOk, `targets=${targets.length}`);
-    const recAfter = await call("yuque_list_recycles", { limit: 100 });
+    const recAfter = await listRecentRecycles();
     const left = recAfter.isError ? null : (payload(recAfter)?.items ?? []).filter(recycleFilter);
+    // 销毁父项可能级联清理旧快照里的子项；幂等清理以最终回读无残留为准。
+    add("销毁本次 bookId 的回收站项", !recAfter.isError && left.length === 0,
+      recAfter.isError ? recAfter.text : `initial=${targets.length} succeeded=${destroySucceeded} failed=${destroyFailed} remaining=${left.length}`);
     add("回读回收站无本次测试项", !recAfter.isError && left.length === 0,
       recAfter.isError ? recAfter.text : `remaining=${left.length}`);
   }
@@ -163,7 +172,7 @@ try {
   // ── 2. 文档 CRUD ──
   const docs = [];
   for (const t of ["A", "B", "C"]) {
-    const d = await call("yuque_create_doc", { book_id: bookId, title: "文档" + t, slug: "doc-" + t.toLowerCase(), format: "markdown", body: "# 文档" + t + "\n\n" + MARK + "-" + t });
+    const d = await call("yuque_create_doc", { book_id: bookId, title: "文档" + t, slug: "doc-" + t.toLowerCase(), format: "markdown", body: "# 文档" + t + "\n\n" + MARK + "-" + t + " " + SEARCH_TOKEN });
     docs.push({ id: String(pick(payload(d), "id") ?? ""), title: "文档" + t, slug: "doc-" + t.toLowerCase() });
   }
   add("create_doc ×3", docs.every((d) => d.id && d.id !== "undefined"), docs.map((d) => d.title + "=" + d.id).join(" "));
@@ -220,11 +229,11 @@ try {
   add("copy_repo 接受旧 JSON 字符串 documents", !legacyCopy.isError && pick(payload(legacyCopy), "total_copies") === 1 && pick(payload(legacyCopy), "total_failed") === 0,
     legacyCopy.text.slice(0, 160));
 
-  const imported = await call("yuque_import_url", { book_id: bookId, url: "https://example.com/", paths: ["IMPORT-URL"], title: "IMPORT-" + MARK });
-  if (imported.isError && /FETCH_URL_(?:FAILED|ERROR)/.test(imported.text)) {
-    add("import_url 抓取 example.com 并建文档", "skip", "外部 example.com 不可用: " + imported.text.slice(0, 120));
+  const imported = await call("yuque_import_url", { book_id: bookId, url: "https://www.yuque.com/", paths: ["IMPORT-URL"], title: "IMPORT-" + MARK });
+  if (imported.isError && (/FETCH_URL_(?:FAILED|ERROR)/.test(imported.text) || /INVALID_PUBLIC_URL.*ENOTFOUND/.test(imported.text))) {
+    add("import_url 抓取公网页面并建文档", "skip", "外部页面或 DNS 不可用: " + imported.text.slice(0, 120));
   } else {
-    add("import_url 抓取 example.com 并建文档", !imported.isError && pick(payload(imported), "success") === 1 && pick(payload(imported), "failed") === 0,
+    add("import_url 抓取公网页面并建文档", !imported.isError && pick(payload(imported), "success") === 1 && pick(payload(imported), "failed") === 0,
       imported.text.slice(0, 180));
   }
 
@@ -267,8 +276,25 @@ try {
   }
 
   // ── 5. 搜索 ──
-  const search = await call("yuque_search", { q: MARK, type: "doc" });
-  add("search 必须命中本次 MARK", !search.isError && search.text.includes(MARK), "len=" + search.text.length + " hit=" + (search.text.includes(MARK) ? "yes" : "no"));
+  // 语雀搜索索引异步更新，且连字符分词不稳定；用纯字母数字唯一词在临时库内有界轮询。
+  // 先验证搜索端点本身可用，再把新文档未入索引明确报告为 SKIP，避免混淆工具错误与上游时序。
+  const generalSearch = await call("yuque_search", { q: "语雀", type: "doc", page: 1 });
+  add("search 通用搜索端点可用", !generalSearch.isError && (generalSearch.obj?.meta?.total ?? 0) > 0,
+    generalSearch.isError ? generalSearch.text : `total=${generalSearch.obj?.meta?.total ?? 0}`);
+  let search = null;
+  let searchHits = [];
+  for (let attempt = 0; attempt < 7; attempt += 1) {
+    if (attempt > 0) await new Promise((resolveWait) => setTimeout(resolveWait, 10000));
+    search = await call("yuque_search", { q: SEARCH_TOKEN, type: "doc", scope: login + "/" + bookSlug });
+    if (search.isError) break;
+    const searchData = search.obj?.data ?? [];
+    searchHits = Array.isArray(searchData) ? searchData.filter((item) =>
+      docs.some((doc) => String(doc.id) === String(item.doc_id)) && String(item.book_id) === bookId) : [];
+    if (searchHits.length > 0) break;
+  }
+  const searchOk = !search?.isError && searchHits.length > 0;
+  add("search 在60秒内命中本次临时文档", search?.isError ? false : searchOk ? true : "skip",
+    search?.isError ? search.text : `hits=${searchHits.length} total=${search?.obj?.meta?.total ?? 0} q=${SEARCH_TOKEN}` + (searchOk ? "" : "（上游尚未索引，未判定工具失败）"));
 
   // ── 6. 小记 ──
   // 当前小记 API 没有删除工具，默认不创建无法由本脚本清理的全局小记。
