@@ -22,6 +22,7 @@ import {
   type SearchResult,
   type DocContent,
 } from "./rag-search-utils.js";
+import { mapLimit } from "../common/export-common.js";
 
 // ─── Tool 定义 ────────────────────────────────────
 
@@ -42,7 +43,7 @@ export const searchRag: McpTool = {
       creator: { type: "string", description: "Filter by author login" },
       max_results: {
         type: "number",
-        description: "Max search results (default 10, max 50)",
+        description: "Max search results returned after dedup (default 10, max 50)",
       },
       fetch_docs: {
         type: "number",
@@ -67,7 +68,7 @@ export const searchRag: McpTool = {
     const scope = args?.scope as string | undefined;
     const creator = args?.creator as string | undefined;
     const maxResults = (args?.max_results as number) ?? 10;
-    const fetchDocs = Math.min((args?.fetch_docs as number) ?? 3, 10);
+    const fetchDocs = (args?.fetch_docs as number) ?? 3; // maxValue 已校验 ≤10，无需 Math.min
 
     // 解析关键词
     const rawKeywords = keywordsStr
@@ -91,10 +92,22 @@ export const searchRag: McpTool = {
     // 过滤符号
     const keywords = normalizeKeywords(rawKeywords);
 
-    // 并发多路搜索
-    const allResults = await Promise.all(
-      keywords.map((kw) => searchYuque(kw, scope, creator)),
-    );
+    // 关键词全被滤空时提前返回，避免无意义的 API 调用
+    if (keywords.length === 0) {
+      return {
+        content: [{
+          type: "text" as const,
+          text: JSON.stringify({
+            meta: { total: 0, method: "rag_search", keywords_used: [], raw_keywords: rawKeywords, errors: ["all keywords were filtered out (only symbols/special chars)"] },
+            data: [],
+            docs: [],
+          }, null, 2),
+        }],
+      };
+    }
+
+    // 有界并发：每路搜索/取文档各最多 3 个在途，单个请求最多重试 3 次（api-client MAX_RETRIES）
+    const allResults = await mapLimit(keywords, 3, (kw) => searchYuque(kw, scope, creator));
 
     // 收集错误 + 合并结果
     const errors: string[] = [];
@@ -116,9 +129,7 @@ export const searchRag: McpTool = {
     const DOC_BODY_LIMIT = 20_000;   // 每篇最多 20k 字符
     const TOTAL_BODY_LIMIT = 60_000; // 所有文档正文总计最多 60k 字符
     const docsToFetch = finalResults.slice(0, fetchDocs);
-    const fetchResults = await Promise.all(
-      docsToFetch.map((r) => fetchDoc(r.doc_id)),
-    );
+    const fetchResults = await mapLimit(docsToFetch, 3, (r) => fetchDoc(r.doc_id));
     const docs: DocContent[] = [];
     let totalBodyLen = 0;
     for (const fr of fetchResults) {

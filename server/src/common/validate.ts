@@ -165,3 +165,12 @@ export function check(...results: (ErrorResult | null)[]): ErrorResult | null {
   }
   return null;
 }
+
+/** 字符串最大长度 */
+export function maxLength(value: unknown, name: string, max: number): ErrorResult | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" && value.length > max) {
+    return fail(`${name} 长度不能超过 ${max} 字符（当前 ${value.length}）`, `${name} must be ≤ ${max} chars (got ${value.length})`);
+  }
+  return null;
+}

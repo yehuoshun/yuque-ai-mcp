@@ -1,6 +1,5 @@
 declare module "@modelcontextprotocol/sdk/server/mcp.js" {
   import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-  import { z } from "zod/v4";
 
   interface McpServerOptions {
     capabilities?: Record<string, unknown>;

@@ -8,7 +8,7 @@
 import type { McpTool } from "../common/types.js";
 import { apiGet } from "../common/api-client.js";
 import { formatSearchResult, handleApiCall } from "../common/format.js";
-import { requiredString, oneOf, positiveInt } from "../common/validate.js";
+import { requiredString, oneOf, positiveInt, maxLength } from "../common/validate.js";
 
 
 export const searchGeneral: McpTool = {
@@ -31,7 +31,9 @@ export const searchGeneral: McpTool = {
     // @validate
     const __v = requiredString(args?.q, "q")
       || oneOf(args?.type, "type", ["doc", "repo"])
-      || positiveInt(args?.page, "page");
+      || positiveInt(args?.page, "page")
+      || maxLength(args?.q, "q", 200)
+      || maxLength(args?.scope, "scope", 400);
     if (__v) return __v;
     const q = args?.q as string;
     const type = args?.type as string;

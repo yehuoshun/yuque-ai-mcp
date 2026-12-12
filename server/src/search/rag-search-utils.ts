@@ -74,16 +74,21 @@ export async function searchYuque(
   if (!typed?.data) return { results: [] };
 
   return {
-    results: typed.data.map((item: any) => ({
-      id: item.id,
-      doc_id: item.target?.id ?? item.id,
-      title: item.title?.replace(/<em>|<\/em>/g, "") ?? "",
-      summary: item.summary?.replace(/<em>|<\/em>/g, "") ?? "",
-      url: item.url ?? "",
-      book_name: item.target?.book?.name ?? "",
-      book_slug: item.target?.book?.slug ?? "",
-      updated_at: item.target?.content_updated_at ?? item.target?.updated_at ?? "",
-    })),
+    results: typed.data.map((item) => {
+      const record = (item ?? {}) as Record<string, unknown>;
+      const target = record.target as Record<string, unknown> | undefined;
+      const book = target?.book as Record<string, unknown> | undefined;
+      return {
+        id: Number(record.id),
+        doc_id: Number(target?.id ?? record.id),
+        title: (record.title as string)?.replace(/<em>|<\/em>/g, "") ?? "",
+        summary: (record.summary as string)?.replace(/<em>|<\/em>/g, "") ?? "",
+        url: (record.url as string) ?? "",
+        book_name: (book?.name as string) ?? "",
+        book_slug: (book?.slug as string) ?? "",
+        updated_at: (target?.content_updated_at as string) ?? (target?.updated_at as string) ?? "",
+      };
+    }),
   };
 }
 

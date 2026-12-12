@@ -47,7 +47,7 @@ interface ZsearchResponse {
 
 function formatWebSearchResult(hit: ZsearchHit) {
   const rec = hit._record;
-  return {
+  const base = {
     id: hit.id,
     title: hit.title ?? "",
     abstract: hit.abstract?.replace(/<em>|<\/em>/g, "") ?? "",
@@ -58,7 +58,42 @@ function formatWebSearchResult(hit: ZsearchHit) {
     group_name: hit.group_name ?? "",
     slug: hit.slug ?? "",
     privacy: hit.privacy,
-    // 精简版 _record，去掉冗余字段
+  };
+  // user/book 类型的 _record 结构与 doc 不同，避免渲染 undefined
+  if (hit.type === "user") {
+    return {
+      ...base,
+      user: rec ? {
+        id: rec.id,
+        login: rec.login,
+        name: rec.name,
+        description: rec.description,
+        avatar_url: rec.avatar_url,
+        followers_count: rec.followers_count,
+        following_count: rec.following_count,
+      } : null,
+    };
+  }
+  if (hit.type === "book") {
+    return {
+      ...base,
+      book: rec ? {
+        id: rec.id,
+        name: rec.name,
+        slug: rec.slug,
+        description: rec.description,
+        items_count: rec.items_count,
+        public: rec.public,
+        user_id: rec.user_id,
+        namespace: rec.namespace,
+        created_at: rec.created_at,
+        updated_at: rec.updated_at,
+      } : null,
+    };
+  }
+  // doc / content 类型
+  return {
+    ...base,
     doc: rec ? {
       id: rec.id,
       slug: rec.slug,
@@ -145,6 +180,23 @@ export const searchWeb: McpTool = {
 
     const data = result as ZsearchResponse;
     const hits = data?.data?.hits ?? [];
+
+    // 业务错误字段抽取：语雀 zsearch 有时 HTTP 200 但 body 含错误信息
+    const bizError = data?.data?.message ?? data?.data?.info;
+    if (bizError && hits.length === 0) {
+      return {
+        content: [{
+          type: "text" as const,
+          text: JSON.stringify({
+            error: "SEARCH_BIZ_ERROR",
+            message: bizError,
+            meta: { total: 0, page: p, type, scope, q },
+            data: [],
+          }, null, 2),
+        }],
+        isError: true,
+      };
+    }
 
     return {
       content: [
