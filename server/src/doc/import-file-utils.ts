@@ -28,13 +28,19 @@ export interface AssetRef {
   error?: string;
 }
 
-// ─── 图片上传 ──────────────────────────────────────────
+// ─── 文件上传（图片/附件共用一条 CDN 通道） ──────────────
 
-export async function uploadImage(
+/**
+ * 上传文件到语雀 CDN。
+ * 图片与附件的请求只差 `type` 参数和重试标签，逻辑完全一致，集中在这里避免两处各改一半。
+ */
+async function uploadToCdn(
   filePath: string,
   cookie: string,
   ctoken: string,
   userId: string,
+  type: "image" | "file",
+  label: string,
 ): Promise<{ ok: boolean; url: string; error?: string }> {
   try {
     const buffer = readFileSync(filePath);
@@ -42,7 +48,7 @@ export async function uploadImage(
     const form = new FormData();
     form.append("file", new Blob([new Uint8Array(buffer)]), fileName);
 
-    const url = `https://www.yuque.com/api/upload/attach?attachable_type=User&attachable_id=${userId}&type=image&ctoken=${ctoken}`;
+    const url = `https://www.yuque.com/api/upload/attach?attachable_type=User&attachable_id=${userId}&type=${type}&ctoken=${ctoken}`;
 
     const res = await fetchWithRetry(url, {
       method: "POST",
@@ -54,7 +60,7 @@ export async function uploadImage(
         "User-Agent": "Mozilla/5.0",
       },
       body: form,
-    }, `Upload image: ${fileName}`);
+    }, `${label}: ${fileName}`);
 
     if (!res.ok) {
       const text = await res.text();
@@ -75,51 +81,24 @@ export async function uploadImage(
   }
 }
 
-// ─── 附件上传 ──────────────────────────────────────────
-
-export async function uploadAttachmentFile(
+/** 上传图片（type=image） */
+export function uploadImage(
   filePath: string,
   cookie: string,
   ctoken: string,
   userId: string,
 ): Promise<{ ok: boolean; url: string; error?: string }> {
-  try {
-    const buffer = readFileSync(filePath);
-    const fileName = basename(filePath);
-    const form = new FormData();
-    form.append("file", new Blob([new Uint8Array(buffer)]), fileName);
+  return uploadToCdn(filePath, cookie, ctoken, userId, "image", "Upload image");
+}
 
-    const url = `https://www.yuque.com/api/upload/attach?attachable_type=User&attachable_id=${userId}&type=file&ctoken=${ctoken}`;
-
-    const res = await fetchWithRetry(url, {
-      method: "POST",
-      headers: {
-        Cookie: cookie,
-        "x-csrf-token": ctoken,
-        Referer: "https://www.yuque.com/",
-        Origin: "https://www.yuque.com",
-        "User-Agent": "Mozilla/5.0",
-      },
-      body: form,
-    }, `Upload attachment: ${fileName}`);
-
-    if (!res.ok) {
-      const text = await res.text();
-      return { ok: false, url: "", error: `HTTP ${res.status}: ${text.slice(0, 100)}` };
-    }
-
-    const data = await res.json() as { data?: { filekey?: string }; filekey?: string };
-    const filekey = data?.data?.filekey || data?.filekey || "";
-    const cdnUrl = filekey ? `https://cdn.nlark.com/${filekey}` : "";
-
-    return { ok: !!cdnUrl, url: cdnUrl, error: cdnUrl ? undefined : "No filekey in response" };
-  } catch (err) {
-    return {
-      ok: false,
-      url: "",
-      error: err instanceof Error ? err.message : String(err),
-    };
-  }
+/** 上传附件（type=file） */
+export function uploadAttachmentFile(
+  filePath: string,
+  cookie: string,
+  ctoken: string,
+  userId: string,
+): Promise<{ ok: boolean; url: string; error?: string }> {
+  return uploadToCdn(filePath, cookie, ctoken, userId, "file", "Upload attachment");
 }
 
 // ─── 附件内容解析 ──────────────────────────────────────
