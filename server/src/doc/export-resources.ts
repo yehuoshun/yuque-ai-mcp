@@ -56,6 +56,7 @@ export const docExportResources: McpTool = {
     if (__v) return __v;
 
     const id = toIdStr(args?.id);
+    const bookId = args?.book_id as string | undefined;
     // 围栏：导出目录必须落在 YUQUE_EXPORT_ROOT（默认 cwd）之内，防止参数被注入后写到系统目录
     const dirGuard = resolveExportDir(args?.output_dir as string);
     if (dirGuard.error) {
@@ -68,7 +69,21 @@ export const docExportResources: McpTool = {
 
     // ── 获取文档详情 ──
     const params: Record<string, string> = { page_size: "200", page: "1" };
-    const docData = await apiGet(`/repos/docs/${id}`, params, "Get doc for resources");
+    // 数字 ID → /repos/docs/:id；slug → 需 book_id 上下文 /repos/:book_id/docs/:slug（与 yuque_get_doc 一致）
+    const isNumericId = /^\d+$/.test(id);
+    let apiPath: string;
+    if (isNumericId) {
+      apiPath = `/repos/docs/${id}`;
+    } else {
+      if (!bookId) {
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify({ error: "按 slug 下载资源需要 book_id 参数（数字 ID 或 namespace） / downloading resources by slug requires book_id (numeric ID or namespace)" }, null, 2) }],
+          isError: true,
+        };
+      }
+      apiPath = `/repos/${bookId}/docs/${id}`;
+    }
+    const docData = await apiGet(apiPath, params, "Get doc for resources");
     if (isErrorResult(docData)) return docData;
 
     const doc = (docData as { data?: Record<string, unknown> }).data || {};
