@@ -20,11 +20,13 @@ const copies = [
 ];
 
 let copied = 0;
+let failed = 0;
 for (const [from, to] of copies) {
   const src = resolve(repoRoot, from);
   const dst = resolve(pkgRoot, to);
   if (!existsSync(src)) {
     console.error(`跳过（源不存在）: ${src}`);
+    failed++;
     continue;
   }
   mkdirSync(dirname(dst), { recursive: true });
@@ -33,3 +35,7 @@ for (const [from, to] of copies) {
   console.log(`已复制: ${from} -> ${to}`);
 }
 console.log(`copy-assets 完成，共 ${copied} 项`);
+if (failed > 0) {
+  console.error(`copy-assets: ${failed} 项源文件缺失`);
+  process.exit(1);
+}

@@ -7,3 +7,9 @@ tmp
 *.md
 !README.md
 !README_CN.md
+.env
+.env.*
+!.env.example
+config/config.json
+config/*.local.json
+*.log
