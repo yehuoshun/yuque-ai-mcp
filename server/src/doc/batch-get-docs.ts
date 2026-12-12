@@ -7,7 +7,7 @@
 
 import type { McpTool } from "../common/types.js";
 import { apiGet, isErrorResult } from "../common/api-client.js";
-import { requiredString, check, idsArgToArray } from "../common/validate.js";
+import { requiredString, check, idsArgToArray, optionalBoolean } from "../common/validate.js";
 import { formatDoc, wrapResult } from "../common/format.js";
 
 
@@ -43,6 +43,7 @@ export const docBatchGet: McpTool = {
     // 校验
     const v = check(
       requiredString(bookId, "book_id"),
+      optionalBoolean(args?.raw, "raw"),
     );
     if (v) return v;
 
@@ -75,7 +76,7 @@ export const docBatchGet: McpTool = {
         try {
           const data = await apiGet(
             `/repos/${bookId}/docs/${encodeURIComponent(String(id))}`,
-            { raw: raw ? "1" : "0" },
+            undefined,
             `Get doc ${id}`
           );
           if (isErrorResult(data)) return { id, error: true, detail: data };

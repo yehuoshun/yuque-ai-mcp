@@ -419,7 +419,7 @@ Agent 通过 `yuque_get_doc` 拉取源文档 → 清洗内容 → 调用本工�
 
 ### 端点
 
-`GET /api/v2/repos/:book_id/docs/:id?raw=1|0`（并发 N 个请求，`raw` 走 URL query，取值 `1` / `0`）
+`GET /api/v2/repos/:book_id/docs/:id`（并发 N 个请求；`raw` 是工具侧输出开关，不下发 API）
 
 ### 参数
 
