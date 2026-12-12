@@ -15,7 +15,7 @@ import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
 import { check, requiredString, positiveInt, maxValue, nonNegativeInt } from "../common/validate.js";
 
-const DOC_REFERER = "https://www.yuque.com/";
+import { WEB_DOC_REFERER } from "./common.js";
 
 /**
  * 格式化文档摘要列表
@@ -94,7 +94,7 @@ export const webDocList: McpTool = {
     }
 
     const url = `https://www.yuque.com/api/docs?book_id=${bookId}&offset=${offset}&limit=${Math.min(limit, 100)}`;
-    const result = await webRequest(url, { referer: DOC_REFERER });
+    const result = await webRequest(url, { referer: WEB_DOC_REFERER });
 
     if (isErrorResult(result)) return result;
 
@@ -115,7 +115,7 @@ export const webDocList: McpTool = {
     //   b) 上游返回超过 limit——首条与首页不同说明它不是从 0 开始的，slice(offset, offset+limit) 会错页。
     if (offset > 0 && items.length > 0) {
       const probeUrl = `https://www.yuque.com/api/docs?book_id=${bookId}&offset=0&limit=${Math.min(limit, 100)}`;
-      const probe = await webRequest(probeUrl, { referer: DOC_REFERER });
+      const probe = await webRequest(probeUrl, { referer: WEB_DOC_REFERER });
       if (!isErrorResult(probe)) {
         const first = ((probe as { data?: Array<Record<string, unknown>> }).data ?? [])[0];
         const sameFirst = !!first && (first as { id?: unknown }).id === (items[0] as { id?: unknown }).id;

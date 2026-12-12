@@ -16,7 +16,8 @@ import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
 import { positiveInt, maxValue, nonNegativeInt, optId, toIdNum } from "../common/validate.js";
 
-const BOOK_REFERER = "https://www.yuque.com/dashboard/books";
+import { WEB_DOC_REFERER } from "./common.js";
+const BOOK_REFERER = WEB_DOC_REFERER + "dashboard/books";
 
 /**
  * 格式化知识库摘要

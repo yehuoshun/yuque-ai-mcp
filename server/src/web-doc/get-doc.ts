@@ -15,7 +15,7 @@ import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
 import { check, requiredString } from "../common/validate.js";
 
-const DOC_REFERER = "https://www.yuque.com/";
+import { WEB_DOC_REFERER } from "./common.js";
 
 /**
  * 格式化文档详情，提取关键字段
@@ -116,7 +116,7 @@ export const webDocGet: McpTool = {
     const raw = args?.raw as boolean | undefined;
 
     const url = `https://www.yuque.com/api/docs/${enc(id)}?book_id=${enc(bookId)}`;
-    const result = await webRequest(url, { referer: DOC_REFERER });
+    const result = await webRequest(url, { referer: WEB_DOC_REFERER });
 
     if (isErrorResult(result)) return result;
 

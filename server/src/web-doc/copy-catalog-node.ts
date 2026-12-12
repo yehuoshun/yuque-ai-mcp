@@ -18,7 +18,7 @@ import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
 import { check, requiredString, optionalString, optionalBoolean } from "../common/validate.js";
 
-const COPY_REFERER = "https://www.yuque.com/";
+import { WEB_DOC_REFERER } from "./common.js";
 
 export const webCopyCatalogNode: McpTool = {
   name: "yuque_web_copy_catalog_node",
@@ -103,7 +103,7 @@ export const webCopyCatalogNode: McpTool = {
     const result = await webRequest(url, {
       method: "PUT",
       body,
-      referer: COPY_REFERER,
+      referer: WEB_DOC_REFERER,
     });
 
     if (isErrorResult(result)) return result;

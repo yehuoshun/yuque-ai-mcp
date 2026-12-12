@@ -14,7 +14,7 @@ import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
 import { check, requiredString } from "../common/validate.js";
 
-const TOC_REFERER = "https://www.yuque.com/";
+import { WEB_DOC_REFERER } from "./common.js";
 
 /**
  * 格式化 TOC 节点
@@ -73,7 +73,7 @@ export const webTocGet: McpTool = {
     }
 
     const url = `https://www.yuque.com/api/catalog_nodes?book_id=${bookId}`;
-    const result = await webRequest(url, { referer: TOC_REFERER });
+    const result = await webRequest(url, { referer: WEB_DOC_REFERER });
 
     if (isErrorResult(result)) return result;
 

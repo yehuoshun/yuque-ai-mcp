@@ -17,7 +17,7 @@ import { webRequest } from "../common/web-request.js";
 import { check, requiredString, optionalBoolean } from "../common/validate.js";
 import { confirmationParam, checkConfirmation } from "../common/errors.js";
 
-const DOC_REFERER = "https://www.yuque.com/";
+import { WEB_DOC_REFERER } from "./common.js";
 
 export const webDocDelete: McpTool = {
   name: "yuque_web_delete_doc",
@@ -61,7 +61,7 @@ export const webDocDelete: McpTool = {
     const raw = args?.raw as boolean | undefined;
 
     const url = `https://www.yuque.com/api/docs/${id}?book_id=${bookId}`;
-    const result = await webRequest(url, { method: "DELETE", referer: DOC_REFERER });
+    const result = await webRequest(url, { method: "DELETE", referer: WEB_DOC_REFERER });
 
     if (isErrorResult(result)) return result;
 

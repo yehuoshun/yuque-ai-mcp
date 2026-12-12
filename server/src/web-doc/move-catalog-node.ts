@@ -14,40 +14,7 @@ import type { McpTool } from "../common/types.js";
 import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
 import { check, requiredString, optionalString, optionalBoolean } from "../common/validate.js";
-
-const MOVE_REFERER = "https://www.yuque.com/";
-
-/**
- * 回读目标库 TOC，确认节点真的落到目标目录下。
- * PUT /api/catalog_nodes/move 会「假成功」（HTTP 200 但节点没动，详见 references/api/web_doc_api.md），
- * 所以必须回读校验，不能把请求被接受当成移动完成。
- */
-async function verifyNodeUnderTarget(
-  bookId: string | number,
-  nodeUuid: string,
-  targetUuid: string | null,
-): Promise<{ ok: boolean; found: boolean; observedParent: string | null; error?: string }> {
-  // 写接口是最终一致的：立刻回读常拿到旧结构，实测会把成功移动误判成未生效。轮询 3 次。
-  let last: { ok: boolean; found: boolean; observedParent: string | null; error?: string } = {
-    ok: false, found: false, observedParent: null,
-  };
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 400 * attempt));
-    const url = `https://www.yuque.com/api/catalog_nodes?book_id=${encodeURIComponent(bookId)}`;
-    const result = await webRequest(url, { referer: MOVE_REFERER });
-    if (isErrorResult(result)) {
-      last = { ok: false, found: false, observedParent: null, error: "回读目标库 TOC 失败" };
-      continue;
-    }
-    const nodes = ((result as { data?: Array<Record<string, unknown>> }).data) ?? [];
-    const node = nodes.find((n) => n.uuid === nodeUuid);
-    if (!node) { last = { ok: false, found: false, observedParent: null }; continue; }
-    const parent = String(node.parent_uuid ?? "");
-    if (parent === (targetUuid ?? "")) return { ok: true, found: true, observedParent: parent || null };
-    last = { ok: false, found: true, observedParent: parent || null };
-  }
-  return last;
-}
+import { WEB_DOC_REFERER, verifyNodeUnderTarget } from "./common.js";
 
 export const webMoveCatalogNode: McpTool = {
   name: "yuque_web_move_catalog_node",
@@ -141,7 +108,7 @@ export const webMoveCatalogNode: McpTool = {
     const result = await webRequest(url, {
       method: "PUT",
       body,
-      referer: MOVE_REFERER,
+      referer: WEB_DOC_REFERER,
     });
 
     if (isErrorResult(result)) return result;
