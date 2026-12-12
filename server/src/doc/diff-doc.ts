@@ -10,6 +10,13 @@ import { apiGet, isErrorResult } from "../common/api-client.js";
 import { positiveInt, check } from "../common/validate.js";
 import { diffLines, type DiffLine } from "../common/diff.js";
 
+/** 单个文档版本在响应里的字段（apiGet 返回 unknown，按实际结构收窄） */
+interface DocVersion {
+  body?: string;
+  title?: string;
+  created_at?: string;
+}
+
 // ─── 工具定义 ────────────────────────────────────────────────
 
 export const docDiff: McpTool = {
@@ -61,12 +68,15 @@ export const docDiff: McpTool = {
     if (isErrorResult(data1)) return data1;
     if (isErrorResult(data2)) return data2;
 
-    const body1 = (data1 as any)?.data?.body ?? "";
-    const body2 = (data2 as any)?.data?.body ?? "";
-    const title1 = (data1 as any)?.data?.title ?? "";
-    const title2 = (data2 as any)?.data?.title ?? "";
-    const createdAt1 = (data1 as any)?.data?.created_at ?? "";
-    const createdAt2 = (data2 as any)?.data?.created_at ?? "";
+    // 按实际结构收窄 unknown，再统一兜底空串
+    const v1 = (data1 as { data?: DocVersion })?.data ?? {};
+    const v2 = (data2 as { data?: DocVersion })?.data ?? {};
+    const body1 = v1.body ?? "";
+    const body2 = v2.body ?? "";
+    const title1 = v1.title ?? "";
+    const title2 = v2.title ?? "";
+    const createdAt1 = v1.created_at ?? "";
+    const createdAt2 = v2.created_at ?? "";
 
     if (!body1 && !body2) {
       return {
