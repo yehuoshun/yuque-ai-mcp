@@ -8,12 +8,14 @@
  * 用法：
  *   YUQUE_LIVE_CONFIG=/path/to/config.json node scripts/live-test.mjs [--cleanup] [--out DIR]
  *   --cleanup  跑完删除临时知识库（默认保留，方便回看；删库不可逆）
+ * 产物目录默认在系统临时目录（os.tmpdir()/yuque-live-e2e-<时间戳>），不落仓库内，防止真机产物被误提交；--out 可覆盖。
  * 前置：dist 已构建（npm run build）；config 里要有 token，web 类检查需要 cookie/ctoken。
  * 退出码：0 = 全过（或仅 SKIP）；1 = 有 FAIL。
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { mkdirSync, writeFileSync, existsSync, statSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,7 +24,7 @@ const serverRoot = resolve(here, "..");
 const argv = process.argv.slice(2);
 const cleanup = argv.includes("--cleanup");
 const outIdx = argv.indexOf("--out");
-const OUT = outIdx !== -1 ? argv[outIdx + 1] : resolve(serverRoot, "..", "tmp", "live-e2e-" + Date.now());
+const OUT = outIdx !== -1 ? argv[outIdx + 1] : resolve(tmpdir(), "yuque-live-e2e-" + Date.now());
 const CFG = process.env.YUQUE_LIVE_CONFIG || resolve(process.cwd(), "yuque-config.json");
 
 if (!existsSync(CFG)) {
