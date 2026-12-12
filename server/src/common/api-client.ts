@@ -111,7 +111,7 @@ export async function fetchWithRetry(
 export function isErrorResult(
   result: unknown,
 ): result is { content: Array<{ type: "text"; text: string }>; isError: true } {
-  return typeof result === "object" && result !== null && "isError" in result && (result as any).isError === true;
+  return typeof result === "object" && result !== null && "isError" in result && result.isError === true;
 }
 
 /** 网络异常 → 结构化错误（避免未捕获异常炸到 AI 侧） */

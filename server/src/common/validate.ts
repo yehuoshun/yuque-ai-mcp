@@ -124,7 +124,7 @@ export function maxValue(value: unknown, name: string, max: number): ErrorResult
 /** 枚举值 */
 export function oneOf(value: unknown, name: string, allowed: readonly (string | number)[]): ErrorResult | null {
   if (value === undefined || value === null) return null;
-  if (!allowed.includes(value as any)) {
+  if (!(allowed as readonly unknown[]).includes(value)) {
     return fail(
       `${name} 取值必须为: ${allowed.join(", ")}`,
       `${name} must be one of: ${allowed.join(", ")}`,
