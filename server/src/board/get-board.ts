@@ -7,7 +7,8 @@
 import type { McpTool } from "../common/types.js";
 import { apiGet } from "../common/api-client.js";
 import { handleApiCall } from "../common/format.js";
-import { requiredString, optId, toIdNum, check } from "../common/validate.js";
+import { requiredString, check } from "../common/validate.js";
+import { resolveBoardDocument } from "./common.js";
 
 export const boardGet: McpTool = {
   name: "yuque_get_board",
@@ -27,19 +28,12 @@ export const boardGet: McpTool = {
     // @validate
     const __v = check(
       requiredString(args?.resource_id, "resource_id"),
-      optId(args?.doc_id, "doc_id"),
     );
     if (__v) return __v;
-    const docId = args?.doc_id === undefined || args?.doc_id === null ? undefined : toIdNum(args.doc_id);
-    const url = args?.url as string | undefined;
+    const target = resolveBoardDocument(args);
+    if ("isError" in target) return target;
+    const { docId, url } = target;
     const resourceId = args?.resource_id as string;
-
-    if (!docId && !url) {
-      return {
-        content: [{ type: "text" as const, text: JSON.stringify({ error: "请提供 doc_id 或 url / Provide doc_id or url" }, null, 2) }],
-        isError: true,
-      };
-    }
 
     const params: Record<string, string> = { resource_type: "board", src: resourceId };
     if (docId) params.doc_id = String(docId);

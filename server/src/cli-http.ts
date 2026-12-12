@@ -18,4 +18,14 @@ const child = spawn(process.execPath, args, {
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => child.kill(signal));
 }
-child.on("exit", (code) => process.exit(code ?? 0));
+child.on("error", (err) => {
+  console.error("启动 HTTP MCP 子进程失败:", err);
+  process.exit(1);
+});
+child.on("exit", (code, signal) => {
+  if (signal) {
+    console.error(`HTTP MCP 子进程被信号终止: ${signal}`);
+    process.exit(1);
+  }
+  process.exit(code ?? 1);
+});

@@ -11,7 +11,7 @@ import { timingSafeEqual } from "crypto";
 import { readFileSync } from "fs";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
-import { registerAllTools, ALL_TOOLS, DOMAIN_COUNTS } from "./common/register-tools.js";
+import { registerAllTools } from "./common/register-tools.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf-8"));
@@ -29,7 +29,19 @@ function createMcpServer() {
   return server;
 }
 
-const PORT = parseInt(process.env.PORT || "3099", 10);
+function positiveIntEnv(name: string, fallback: number, max: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > max) {
+    console.error(`${name} 必须是 1..${max} 的整数，收到: ${raw}`);
+    process.exit(1);
+  }
+  return value;
+}
+
+const PORT = positiveIntEnv("PORT", 3099, 65535);
+const MAX_SESSIONS = positiveIntEnv("YUQUE_MCP_MAX_SESSIONS", 100, 10000);
 
 // 默认只监听回环地址：本进程会把用户自己的语雀 token 交给任意连上来的客户端，
 // 原实现 httpServer.listen(PORT) 等价于绑定 0.0.0.0，局域网内任何人都能直接调用 65 个工具并读写用户语雀。
@@ -95,12 +107,7 @@ const httpServer = createServer(async (req, res) => {
   // Health check
   if (req.method === "GET" && url.pathname === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({
-      status: "ok",
-      version: VERSION,
-      tools: ALL_TOOLS.length,
-      domains: DOMAIN_COUNTS,
-    }));
+    res.end(JSON.stringify({ status: "ok" }));
     return;
   }
 
@@ -113,6 +120,11 @@ const httpServer = createServer(async (req, res) => {
 
   // SSE: GET /sse → 建立 SSE 长连接
   if (req.method === "GET" && url.pathname === "/sse") {
+    if (transports.size >= MAX_SESSIONS) {
+      res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "30" });
+      res.end("Too many active sessions");
+      return;
+    }
     // 把共享密钥编进 endpoint：EventSource 建连时只能带 query（?token=），
     // 而客户端后续 POST /message 是按这条 endpoint 的 URL 原样发（不会继承 /sse 的 query），
     // 若 endpoint 里没有 token，握手能过、每条消息都 401。SDK 会再追加 &sessionId=xxx。
@@ -172,29 +184,30 @@ async function gracefulShutdown(signal: string) {
   shuttingDown = true;
   console.error(`\n收到 ${signal}，正在优雅关闭...`);
 
-  // 关闭所有活跃 SSE 连接
-  for (const [sessionId, transport] of transports) {
+  // 强制退出计时必须先启动：即使某个 transport.close() 卡住也不能无限挂起
+  const forceTimer = setTimeout(() => {
+    console.error("强制退出");
+    process.exit(1);
+  }, 5000);
+
+  // 等待所有活跃 SSE 连接关闭；逐个捕获同步异常和 Promise rejection
+  await Promise.all([...transports].map(async ([sessionId, transport]) => {
     try {
       console.error(`  关闭 session: ${sessionId}`);
       // SSEServerTransport.close() 在运行时存在但类型声明可能不完整
-      (transport as unknown as { close: () => Promise<void> }).close();
-    } catch {
-      // transport 可能已经关闭
+      await (transport as unknown as { close: () => Promise<void> }).close();
+    } catch (err) {
+      console.error(`  关闭 session 失败: ${sessionId}`, err);
     }
-  }
+  }));
   transports.clear();
 
   // 停止接受新连接
   server.close(() => {
+    clearTimeout(forceTimer);
     console.error("HTTP Server 已关闭");
     process.exit(0);
   });
-
-  // 5 秒强制退出
-  setTimeout(() => {
-    console.error("强制退出");
-    process.exit(1);
-  }, 5000);
 }
 
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));

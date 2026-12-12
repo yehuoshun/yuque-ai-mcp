@@ -7,7 +7,8 @@
 import type { McpTool } from "../common/types.js";
 import { apiPut } from "../common/api-client.js";
 import { handleApiCall } from "../common/format.js";
-import { requiredString, optId, toIdNum, check } from "../common/validate.js";
+import { requiredString, check, optionalString, fail } from "../common/validate.js";
+import { resolveBoardDocument } from "./common.js";
 
 export const boardUpdate: McpTool = {
   name: "yuque_update_board",
@@ -29,26 +30,22 @@ export const boardUpdate: McpTool = {
     // @validate
     const __v = check(
       requiredString(args?.resource_id, "resource_id"),
-      optId(args?.doc_id, "doc_id"),
+      optionalString(args?.text, "text"),
+      optionalString(args?.dsl, "dsl"),
     );
     if (__v) return __v;
-    const docId = args?.doc_id === undefined || args?.doc_id === null ? undefined : toIdNum(args.doc_id);
-    const url = args?.url as string | undefined;
+    const target = resolveBoardDocument(args);
+    if ("isError" in target) return target;
+    const { docId, url } = target;
     const resourceId = args?.resource_id as string;
     const text = args?.text as string | undefined;
     const dslRaw = args?.dsl as string | undefined;
 
-    if (!docId && !url) {
-      return {
-        content: [{ type: "text" as const, text: JSON.stringify({ error: "请提供 doc_id 或 url / Provide doc_id or url" }, null, 2) }],
-        isError: true,
-      };
-    }
     if (!text && !dslRaw) {
-      return {
-        content: [{ type: "text" as const, text: JSON.stringify({ error: "请提供 text 或 dsl（二选一）/ Provide text or dsl (choose one)" }, null, 2) }],
-        isError: true,
-      };
+      return fail("请提供 text 或 dsl（二选一）", "Provide text or dsl (choose one)");
+    }
+    if (text !== undefined && dslRaw !== undefined) {
+      return fail("text 和 dsl 只能提供一个", "Provide only one of text or dsl");
     }
 
     const payload: Record<string, unknown> = { resource_type: "board", src: resourceId };
