@@ -74,11 +74,15 @@ The package ships two binaries: `yuque-mcp` (stdio, what MCP clients should poin
 
 ### Export output is sandboxed by default
 
-`yuque_export_repo` / `yuque_export_doc` / `yuque_export_resources` only write inside the current working directory (or `YUQUE_EXPORT_ROOT`); absolute paths outside it return `INVALID_OUTPUT_DIR` instead of writing. To allow another location:
+`yuque_export_repo` / `yuque_export_doc` / `yuque_export_resources` only write inside the current working directory (or `YUQUE_EXPORT_ROOT`); absolute paths outside it return `INVALID_OUTPUT_DIR` instead of writing, and symlinks/junctions cannot bypass this boundary. Existing Markdown files are never overwritten, and an existing resource is reused only when its content hash matches. Use a fresh directory for each export. To allow another location:
 
 ```bash
 export YUQUE_EXPORT_ROOT="/path/to/exports"
 ```
+
+### Public URL import restrictions
+
+`yuque_import_url` accepts only public HTTP/HTTPS addresses. URL credentials, private/loopback destinations, and redirects are rejected. It connects directly to the validated IP (while retaining TLS certificate verification for the original hostname), with a 10 MiB response limit and a 30-second total deadline.
 
 ### HTTP / SSE mode requires an access token
 

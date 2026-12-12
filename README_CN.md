@@ -77,11 +77,15 @@ npx -y -p yuque-ai-mcp yuque-mcp
 
 ### 导出目录围栏
 
-`yuque_export_repo` / `yuque_export_doc` / `yuque_export_resources` 的 `output_dir` 只允许写在工作目录（或 `YUQUE_EXPORT_ROOT` 指定目录）之内，越界的绝对路径会返回 `INVALID_OUTPUT_DIR` 而不是落盘。需要写到别处时显式设置：
+`yuque_export_repo` / `yuque_export_doc` / `yuque_export_resources` 的 `output_dir` 只允许写在工作目录（或 `YUQUE_EXPORT_ROOT` 指定目录）之内，越界的绝对路径会返回 `INVALID_OUTPUT_DIR` 而不是落盘，符号链接/junction 也不能绕过该限制。普通 Markdown 不覆盖已有文件，资源仅在内容摘要相同时复用；建议每次导出选择新目录。需要写到别处时显式设置：
 
 ```bash
 export YUQUE_EXPORT_ROOT="/path/to/exports"
 ```
+
+### URL 导入的公网限制
+
+`yuque_import_url` 仅抓取公网 HTTP/HTTPS 地址，拒绝 URL 凭据、内网/回环地址和重定向。DNS 校验后直接连接已验证 IP（HTTPS 保留原域名证书校验），正文上限 10 MiB，总时限 30 秒。
 
 ### HTTP / SSE 模式必须配置访问令牌
 

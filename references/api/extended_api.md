@@ -105,7 +105,7 @@
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `book_id` | string | ✅ | 目标知识库 ID 或 namespace |
-| `url` | string | ✅ | 网页 URL；抓取失败报 `FETCH_URL_FAILED`（HTTP 非 2xx）/ `FETCH_URL_ERROR`（网络异常） |
+| `url` | string | ✅ | 公网 HTTP/HTTPS 网页 URL。仅允许 DNS 结果全为公网地址的主机，直接连接已校验 IP；禁止 URL 凭据、内网地址和重定向。30 秒总时限、10 MiB 正文上限 |
 | `paths` | string[] | ✅ | TOC 目录路径，1-5 个（超过 5 个截断），空数组报 `INVALID_PATHS` |
 | `title` | string | ❌ | 文档标题，默认取网页 `<title>`，取不到时用域名 |
 | `format` | string | ❌ | 文档格式：`markdown` / `html`，默认 `markdown` |
@@ -148,8 +148,8 @@
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `id` | string | ✅ | 文档 ID 或 slug |
-| `book_id` | string | ❌ | 知识库 ID 或 namespace，schema 标注「用 slug 定位文档时推荐填写」（当前实现只按 id 请求，book_id 尚未拼进请求路径） |
-| `output_dir` | string | ✅ | 输出目录路径，文件名固定为 `<output_dir>/<标题>.md` |
+| `book_id` | string | ❌ | 知识库 ID 或 namespace；用 slug 定位文档时必填，请求 `/repos/:book_id/docs/:slug` |
+| `output_dir` | string | ✅ | 输出目录路径，文件名固定为 `<output_dir>/<标题>.md`；已有文件返回 `EXPORT_FILE_CREATE_FAILED`，不覆盖 |
 | `raw_body` | boolean | ❌ | 直接用 body 字段，不做 body_html → Markdown 转换，默认 `false` |
 
 `output_dir` 由 `resolveExportDir()` 校验：入参可传相对或绝对路径，解析后必须等于或位于 `YUQUE_EXPORT_ROOT`（默认 `process.cwd()`）之下，越界返回 `INVALID_OUTPUT_DIR`。返回体里的 `output_dir` / `file` 是**解析后的绝对路径**，与入参写法无关。
@@ -181,7 +181,7 @@
 
 ### 端点
 
-`GET /api/v2/repos/docs/:id`（获取 body_html）
+`GET /api/v2/repos/docs/:id`（获取 body_html；slug 使用 `GET /repos/:book_id/docs/:slug`，此时 `book_id` 必填）
 
 ### 职责
 
@@ -192,7 +192,7 @@
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `id` | string | ✅ | 文档 ID 或 slug |
-| `book_id` | string | ❌ | 知识库 ID 或 namespace，schema 标注「用 slug 定位文档时推荐填写」（当前实现只按 id 请求，book_id 尚未拼进请求路径） |
+| `book_id` | string | ❌ | 知识库 ID 或 namespace；用 slug 定位文档时必填 |
 | `output_dir` | string | ✅ | 资源保存目录，资源落到 `<output_dir>/images/` 与 `<output_dir>/attachments/` |
 
 `output_dir` 由 `resolveExportDir()` 校验：入参可传相对或绝对路径，解析后必须等于或位于 `YUQUE_EXPORT_ROOT`（默认 `process.cwd()`）之下，越界返回 `INVALID_OUTPUT_DIR`；返回体里的 `output_dir` / `mapping[].localPath` 是**解析后的绝对路径**。
@@ -213,7 +213,8 @@
 }
 ```
 
-- `mapping[].localPath` 是**绝对落盘路径**（已 join 到 `output_dir` 下），失败项含 `error`；已存在的文件不重复下载，但仍计入 `mapping` 且 `success: true`。
+- `mapping[].localPath` 是**绝对落盘路径**（已 join 到 `output_dir` 下），失败项含 `error`。资源文件名包含完整 URL 的 SHA256 短摘要，避免同名资源碰撞；已有文件仅在 SHA256 内容相同时复用，不同则失败，绝不覆盖。
+- 资源仅允许配置的语雀域名白名单，不携带 API token，不跟随重定向；下载采用流式处理，单文件上限 50 MiB。
 - 文档无 `body_html` 时返回 `{ "status": "skipped", "doc": {…}, "message": "文档无 body_html 内容，无需下载资源", "output_dir": …, "resources": [], "downloaded": 0, "failed": 0 }`，此时没有 `mapping` / `resources_total` 字段。
 
 ---
@@ -281,6 +282,7 @@
 ```
 
 - 知识库无文档时返回 `{ "status": "empty", "message": "知识库 \"…\" 没有文档" }`，不写任何文件。
+- 普通 Markdown 文档采用独占创建，已存在同名文件时报该篇 `error`，绝不覆盖；建议每次导出使用新目录。`INDEX.md`、`GRAPH.md` 仍沿用生成标记/备份规则。
 - `files[]` 逐篇给出 `status`（`ok` / `error`）、`file`、`dir`（TOC 目录，根目录下为空串）、`images_downloaded` / `images_failed`、`outboundLinks`；失败项带 `error`，且 `file` / `dir` 为空串。
 
 ---
@@ -337,7 +339,7 @@ Agent 通过 `yuque_get_doc` 拉取源文档 → 清洗内容 → 调用本工�
 ### 流程
 
 1. Agent 分析源库文档，决定分类和清洗规则
-2. Agent 传入 `documents` JSON 数组（含 title/body/paths）
+2. Agent 传入 `documents` 文档对象数组（含 title/body/format/paths）；旧客户端也可传 JSON 字符串
 3. 工具批量创建文档并挂载到 TOC
 
 ### 参数
