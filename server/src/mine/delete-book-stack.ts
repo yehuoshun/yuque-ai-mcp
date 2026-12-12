@@ -66,7 +66,8 @@ export const mineDeleteBookStack: McpTool = {
           (stacks as { data?: Array<{ id: number }> })?.data ||
           (stacks as { stacks?: Array<{ id: number }> })?.stacks ||
           [];
-        if (!data.some((s) => s.id === stackId)) {
+        // 类型对齐比较：s.id 是 number，stackId 可能是数字字符串，直接 === 恒 false 会误报成功
+        if (!data.some((s) => String(s.id) === String(stackId))) {
           return {
             content: [
               {
