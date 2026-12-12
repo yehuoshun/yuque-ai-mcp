@@ -112,15 +112,34 @@ export const searchRag: McpTool = {
 
     const finalResults = merged.slice(0, maxResults);
 
-    // 获取前 N 篇文档的完整内容
+    // 获取前 N 篇文档的完整内容（截断防撑爆客户端上下文）
+    const DOC_BODY_LIMIT = 20_000;   // 每篇最多 20k 字符
+    const TOTAL_BODY_LIMIT = 60_000; // 所有文档正文总计最多 60k 字符
     const docsToFetch = finalResults.slice(0, fetchDocs);
     const fetchResults = await Promise.all(
       docsToFetch.map((r) => fetchDoc(r.doc_id)),
     );
     const docs: DocContent[] = [];
+    let totalBodyLen = 0;
     for (const fr of fetchResults) {
       if (fr.error) errors.push(fr.error);
-      if (fr.doc) docs.push(fr.doc);
+      if (fr.doc) {
+        const doc = fr.doc;
+        const originalLen = doc.body.length;
+        if (doc.body.length > DOC_BODY_LIMIT) {
+          doc.body = doc.body.slice(0, DOC_BODY_LIMIT) + `\n\n... (truncated, original ${originalLen} chars)`;
+        }
+        if (totalBodyLen + doc.body.length > TOTAL_BODY_LIMIT) {
+          const remaining = TOTAL_BODY_LIMIT - totalBodyLen;
+          if (remaining > 100) {
+            doc.body = doc.body.slice(0, remaining) + `\n\n... (truncated by total limit)`;
+            docs.push(doc);
+          }
+          break;
+        }
+        totalBodyLen += doc.body.length;
+        docs.push(doc);
+      }
     }
 
     return {
@@ -133,6 +152,7 @@ export const searchRag: McpTool = {
             keywords_used: keywords,
             raw_keywords: rawKeywords,
             docs_fetched: docs.length,
+            docs_truncated: docs.some(d => d.body.includes("... (truncated")) || undefined,
             errors: errors.length > 0 ? errors : undefined,
           },
           data: finalResults,

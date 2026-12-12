@@ -8,11 +8,12 @@
  */
 
 import { apiGet, isErrorResult } from "../common/api-client.js";
+import { loadConfig } from "../common/config.js";
 
 // ─── 关键词过滤 ──────────────────────────────────
 
-/** 语雀分词器会切分的符号 */
-const SPLIT_CHARS = /[-._]/;
+/** 语雀分词器会切分的符号（g 标志：replace 需全局替换所有匹配） */
+const SPLIT_CHARS = /[-._]/g;
 
 /** 需要丢弃的纯符号 */
 const STRIP_CHARS = /[\[\](){}<>【】「」『』""'']/g;
@@ -115,12 +116,15 @@ export async function fetchDoc(
   const d = typed?.data;
   if (!d) return { doc: null };
 
+  // 用 api_base 推导站点根 URL（支持私有部署），而非硬编码 www.yuque.com
+  const apiBase = loadConfig().api_base;
+  const siteBase = apiBase.replace(/\/api\/v2\/?$/, "");
   return {
     doc: {
       doc_id: docId,
       title: d.title ?? "",
       body: d.body ?? "",
-      url: `https://www.yuque.com/${d.book?.namespace ?? ""}/${d.slug ?? ""}`,
+      url: `${siteBase}/${d.book?.namespace ?? ""}/${d.slug ?? ""}`,
       book_name: d.book?.name ?? "",
     },
   };

@@ -8,7 +8,7 @@
 import type { McpTool } from "../common/types.js";
 import { apiGet } from "../common/api-client.js";
 import { formatSearchResult, handleApiCall } from "../common/format.js";
-import { requiredString, oneOf } from "../common/validate.js";
+import { requiredString, oneOf, positiveInt } from "../common/validate.js";
 
 
 export const searchGeneral: McpTool = {
@@ -30,7 +30,8 @@ export const searchGeneral: McpTool = {
   async handler(args) {
     // @validate
     const __v = requiredString(args?.q, "q")
-      || oneOf(args?.type, "type", ["doc", "repo"]);
+      || oneOf(args?.type, "type", ["doc", "repo"])
+      || positiveInt(args?.page, "page");
     if (__v) return __v;
     const q = args?.q as string;
     const type = args?.type as string;
