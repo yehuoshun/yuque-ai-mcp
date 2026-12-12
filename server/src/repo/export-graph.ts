@@ -2,6 +2,7 @@
  * repo/export-graph — GRAPH.md 引用关系图生成
  */
 
+import { relative, sep } from "node:path";
 import { sanitizeFilename } from "../common/export-common.js";
 
 interface ExportResult {
@@ -17,20 +18,26 @@ interface ExportResult {
   outboundLinks?: string[];
 }
 
-export function buildGraphMd(results: ExportResult[]): string {
+export function buildGraphMd(results: ExportResult[], outputDir?: string): string {
   const lines: string[] = [];
   lines.push("# 文档引用关系图");
   lines.push("");
   lines.push(`> 生成时间：${new Date().toISOString()}`);
   lines.push("");
 
+  // 以真实落盘路径为准：同名文档会落成 <name>-<doc_id>.md，按标题重算会指向别人那篇；
+  // 且 Windows 下落盘路径是反斜杠，链接必须统一成 /（与 export-index 的 TOC 分支一致）
+  const relFile = (r: ExportResult): string =>
+    outputDir && r.file
+      ? relative(outputDir, r.file).split(sep).join("/")
+      : (r.dir ? r.dir.split(/[\\/]/).filter(Boolean).join("/") + "/" : "") + sanitizeFilename(r.title) + ".md";
+
   const slugToTitle = new Map<string, string>();
   const slugToFile = new Map<string, string>();
   for (const r of results) {
     if (r.status === "ok") {
       slugToTitle.set(r.slug, r.title);
-      const filePath = (r.dir ? r.dir + "/" : "") + sanitizeFilename(r.title) + ".md";
-      slugToFile.set(r.slug, filePath);
+      slugToFile.set(r.slug, relFile(r));
     }
   }
 
@@ -51,7 +58,7 @@ export function buildGraphMd(results: ExportResult[]): string {
     if (links.length === 0) continue;
 
     totalOutbound += links.length;
-    const fromFile = (r.dir ? r.dir + "/" : "") + sanitizeFilename(r.title) + ".md";
+    const fromFile = relFile(r);
 
     for (const targetSlug of links) {
       const targetTitle = slugToTitle.get(targetSlug);

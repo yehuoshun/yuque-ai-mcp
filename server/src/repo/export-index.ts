@@ -53,7 +53,9 @@ export function buildIndexMd(
     lines.push("|------|------|------|");
     for (const r of results) {
       const status = r.status === "ok" ? "✅" : `❌ ${r.error || ""}`;
-      const file = r.status === "ok" ? `[${r.title}](${r.dir ? r.dir + "/" : ""}${sanitizeFilename(r.title)}.md)` : r.title;
+      const file = r.status === "ok"
+        ? `[${r.title}](${outputDir && r.file ? relative(outputDir, r.file).split(sep).join("/") : (r.dir ? r.dir.split(/[\\/]/).filter(Boolean).join("/") + "/" : "") + sanitizeFilename(r.title) + ".md"})`
+        : r.title;
       lines.push(`| ${file} | ${r.slug} | ${status} |`);
     }
   }

@@ -156,7 +156,7 @@ export const repoExport: McpTool = {
     const indexContent = buildIndexMd(tocNodes, results, repo.name || bookSlug, outputDir);
     await writeGeneratedFile(join(outputDir, "INDEX.md"), indexContent);
 
-    const graphContent = buildGraphMd(results);
+    const graphContent = buildGraphMd(results, outputDir);
     await writeGeneratedFile(join(outputDir, "GRAPH.md"), graphContent);
 
     // ── 7. 生成导出报告 ──
