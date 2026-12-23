@@ -226,8 +226,9 @@ server/src/
 {
   "token": "Your Yuque API Token",
   "api_base": "https://www.yuque.com/api/v2",
-  "cookie": "Optional, for recycle/upload features",
-  "ctoken": "Optional, extracted from Cookie"
+  "cookie": "Optional, for browser Web API features",
+  "ctoken": "Optional, extracted from Cookie",
+  "login": "Optional, your Yuque login name for browser Web API requests"
 }
 ```
 

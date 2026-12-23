@@ -8,7 +8,7 @@
 import type { McpTool } from "../common/types.js";
 import { isErrorResult } from "../common/api-client.js";
 import { webRequest } from "../common/web-request.js";
-import { MINE_BASE } from "./common.js";
+import { BOOK_URL_BASE, MINE_BASE } from "./common.js";
 
 /**
  * 单个分组（书架）单次最多返回的知识库条数 —— **返回窗口**，不是容量上限。
@@ -86,6 +86,7 @@ export const mineBookStacks: McpTool = {
           name: string;
           description: string;
           items_count: number;
+          user?: { login?: string };
         }>;
       }>;
     };
@@ -101,6 +102,9 @@ export const mineBookStacks: McpTool = {
         name: b.name,
         description: b.description || "",
         items_count: b.items_count,
+        ...(b.user?.login && b.slug
+          ? { url: `${BOOK_URL_BASE}/${encodeURIComponent(b.user.login)}/${encodeURIComponent(b.slug)}` }
+          : {}),
       })),
     }));
 

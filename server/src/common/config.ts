@@ -35,6 +35,8 @@ interface Config {
   api_base: string;
   cookie?: string;
   ctoken?: string;
+  /** Optional Yuque login name used by browser Web API requests (x-login). */
+  login?: string;
   toc_cache_ttl_minutes?: number;
 }
 

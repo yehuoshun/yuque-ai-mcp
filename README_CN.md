@@ -228,8 +228,9 @@ server/src/
 {
   "token": "你的语雀 API Token",
   "api_base": "https://www.yuque.com/api/v2",
-  "cookie": "可选，回收站/上传功能需要",
-  "ctoken": "可选，从 Cookie 中提取"
+  "cookie": "可选，浏览器 Web API 功能需要",
+  "ctoken": "可选，从 Cookie 中提取",
+  "login": "可选，语雀登录名；部分浏览器 Web API 请求需要"
 }
 ```
 

@@ -2,7 +2,7 @@
  * common/web-request — 语雀 Web API 请求（Cookie 认证）
  *
  * 适用于 /api/mine/* 路径的 Web API，需要 Cookie 登录态。
- * 配置：config/config.json 中的 cookie 和 ctoken 字段
+ * 配置：config/config.json 中的 cookie、ctoken 字段；部分浏览器 Web API 还需要 login 字段
  *
  * 统一 mine 和 recycle 域共用的请求层，消除重复代码。
  */
@@ -24,6 +24,7 @@ export async function webRequest(
   const cfg = loadConfig();
   const cookie = cfg.cookie || "";
   const ctoken = cfg.ctoken || "";
+  const login = cfg.login?.trim() || "";
 
   if (!cookie || !ctoken) {
     return mcpError(
@@ -48,10 +49,13 @@ export async function webRequest(
     "Accept": "application/json",
     "Content-Type": "application/json",
     "Cookie": cookie,
-    "x-csrf-token": ctoken,
     "Referer": opts.referer || "https://www.yuque.com/dashboard/books",
     "User-Agent": USER_AGENT,
+    "X-Requested-With": "XMLHttpRequest",
+    "x-csrf-token": ctoken,
   };
+  // 语雀浏览器 Web API 的部分接口会校验当前登录名；不写死账号，交给用户配置。
+  if (login) headers["x-login"] = login;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);

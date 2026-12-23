@@ -3,5 +3,6 @@
   "api_base": "https://www.yuque.com/api/v2",
   "toc_cache_ttl_minutes": 60,
   "cookie": "",
-  "ctoken": ""
+  "ctoken": "",
+  "login": ""
 }
