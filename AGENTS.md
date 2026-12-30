@@ -19,6 +19,10 @@
 - 版本 diff 实测：`GET /doc_versions?doc_id=<id>` 取版本列表，`GET /doc_versions/{id}` 取版本详情（正文在 `data.body`）。
 - 回收站是 Web API（`/api/mine/recycles`），走 cookie + ctoken；v2 OpenAPI 里没有回收站端点。
 
+## 代码形态
+
+- 仓库内每个代码文件和 Markdown 文件均不得超过 300 行；超出时按职责拆分，门面保留原公开名。
+
 ## 交付节奏
 
 - 一项一分支一交付：方案先给用户审 → 改 → `tsc --noEmit` + `build` → 真机实测 → `ocr delegate` 审核 → 合入 `main` 并推送 → 删分支。
