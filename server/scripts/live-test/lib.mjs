@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const serverRoot = resolve(here, "..");
+const serverRoot = resolve(here, "..", ".."); // lib 在 scripts/live-test/ 下，比原单文件深一层
 
 export async function createEnv() {
 const argv = process.argv.slice(2);
@@ -142,7 +142,7 @@ async function cleanupLiveRepo() {
     const recAfter = await listRecentRecycles();
     const left = recAfter.isError ? null : (payload(recAfter)?.items ?? []).filter(recycleFilter);
     // 销毁父项可能级联清理旧快照里的子项；幂等清理以最终回读无残留为准。
-    add("销毁本次 state.bookId 的回收站项", !recAfter.isError && left.length === 0,
+    add("销毁本次临时库的回收站项", !recAfter.isError && left.length === 0,
       recAfter.isError ? recAfter.text : `initial=${targets.length} succeeded=${destroySucceeded} failed=${destroyFailed} remaining=${left.length}`);
     add("回读回收站无本次测试项", !recAfter.isError && left.length === 0,
       recAfter.isError ? recAfter.text : `remaining=${left.length}`);

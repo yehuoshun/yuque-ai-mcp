@@ -4,7 +4,7 @@
  */
 
 export async function runStepsA(env) {
-  const { call, add, payload, pick, arrayPayload, MARK, SEARCH_TOKEN, OUT, state } = env;
+  const { call, add, payload, pick, MARK, SEARCH_TOKEN, OUT, state } = env;
   const { resolve, existsSync, statSync, createHash, readFileSync } = env.deps;
   // ── 0. 连通性 ──
   const hello = await call("yuque_hello");
@@ -16,7 +16,7 @@ export async function runStepsA(env) {
   if (me.isError || !state.login) throw new Error("获取当前用户失败，未创建任何知识库: " + me.text.slice(0, 200));
 
   // ── 1. 建临时知识库 ──
-  const slug = state.bookSlug = "mcp-live-" + Date.now().toString().slice(-8);
+  state.bookSlug = "mcp-live-" + Date.now().toString().slice(-8);
   const created = await call("yuque_create_repo", {
     login: state.login, name: "MCP 真机测试 " + MARK, slug: state.bookSlug, public: 0,
     description: "临时测试库（live-test.mjs 自动创建）",

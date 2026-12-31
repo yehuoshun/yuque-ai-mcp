@@ -4,7 +4,7 @@
  */
 
 export async function runStepsB(env) {
-  const { call, add, payload, pick, isCookieIssue, isNotFound, MARK, SEARCH_TOKEN, OUT, argv, state } = env;
+  const { call, add, payload, pick, isCookieIssue, MARK, SEARCH_TOKEN, OUT, argv, state } = env;
   const { resolve, writeFileSync } = env.deps;
   const docs = state.docs;
   // ── 5. 搜索 ──
