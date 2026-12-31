@@ -74,13 +74,13 @@ export async function ensureTitle(
     const tocNodes = (data as { data?: Array<Record<string, unknown>> }).data || [];
     // 注意：apiPut 返回的 TOC 里新节点 parent 可能是「假正确」——语雀 v2 连续快速
     // 创建多个 TITLE 时，第一个的 target_uuid 持久化会失效、挂到根目录。这里改为
-    // invalidate，强制下方重新 GET 拿真实状态做兑底校验。
+    // invalidate，强制下方重新 GET 拿真实状态做兜底校验。
     invalidateTocCache(bookId);
 
     const created = findTitleNode(tocNodes, title, parentUuid);
     if (!created?.uuid) throw new Error(`创建目录后找不到: ${title}`);
 
-    // 兑底：重新拉真实 TOC 校验 parent 是否 == target_uuid；不对（被挂到根目录）
+    // 兜底：重新拉真实 TOC 校验 parent 是否 == target_uuid；不对（被挂到根目录）
     // 就用 node_uuid 直移修正位置。
     if (parentUuid) {
       const freshNodes = await getTocCached(bookId);
