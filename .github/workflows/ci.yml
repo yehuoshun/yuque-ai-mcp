@@ -32,5 +32,9 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
       - run: npm run build
+      - name: 离线安全回归（429 不重放 / 重定向不泄漏认证 / SSRF 拒绝）
+        run: node scripts/test-safety.mjs
+      - name: 导出安全单测（目录越界 / 不覆盖已有文件）
+        run: node scripts/test-export.mjs
       - name: 运行时冒烟（Linux runner 上真启动 HTTP，验证鉴权与回环绑定）
         run: node scripts/smoke-http.mjs
