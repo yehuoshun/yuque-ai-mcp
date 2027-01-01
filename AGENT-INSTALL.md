@@ -4,7 +4,7 @@
 
 yuque-ai-mcp 是一个基于 [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) 的语雀全功能 MCP Server。
 
-当前版本：**v4.0.3** | 工具数：**65** | 域：**13**
+当前版本：**v4.0.4** | 工具数：**65** | 域：**13**
 
 ## 前置条件
 
@@ -111,7 +111,7 @@ curl http://localhost:3099/health
 正常返回：
 
 ```json
-{"status":"ok","version":"4.0.3","tools":65,"domains":{"user":3,"search":3,"group":3,"doc":15,"toc":3,"repo":8,"statistic":4,"note":4,"recycle":3,"upload":1,"board":3,"mine":7,"web_doc":8}}
+{"status":"ok","version":"4.0.4","tools":65,"domains":{"user":3,"search":3,"group":3,"doc":15,"toc":3,"repo":8,"statistic":4,"note":4,"recycle":3,"upload":1,"board":3,"mine":7,"web_doc":8}}
 ```
 
 ### 工具列表验证
