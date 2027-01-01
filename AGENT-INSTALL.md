@@ -4,7 +4,7 @@
 
 yuque-ai-mcp 是一个基于 [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) 的语雀全功能 MCP Server。
 
-当前版本：**v4.0.0** | 工具数：**65** | 域：**13**
+当前版本：**v4.0.3** | 工具数：**65** | 域：**13**
 
 ## 前置条件
 
@@ -53,7 +53,8 @@ cp ../config/config.example.json ../config/config.json
   "api_base": "https://www.yuque.com/api/v2",
   "toc_cache_ttl_minutes": 60,
   "cookie": "可选，回收站/上传功能需要。浏览器登录后 F12 → Application → Cookies → 复制完整 Cookie 字符串",
-  "ctoken": "可选，从 Cookie 中提取 yuque_ctoken 的值"
+  "ctoken": "可选，从 Cookie 中提取 yuque_ctoken 的值",
+  "login": "可选，语雀登录名；部分浏览器 Web API 请求需要"
 }
 ```
 
@@ -110,7 +111,7 @@ curl http://localhost:3099/health
 正常返回：
 
 ```json
-{"status":"ok","version":"4.0.0","tools":65,"domains":{"user":3,"search":3,"group":3,"doc":15,"toc":3,"repo":8,"statistic":4,"note":4,"recycle":3,"upload":1,"board":3,"mine":7,"web_doc":8}}
+{"status":"ok","version":"4.0.3","tools":65,"domains":{"user":3,"search":3,"group":3,"doc":15,"toc":3,"repo":8,"statistic":4,"note":4,"recycle":3,"upload":1,"board":3,"mine":7,"web_doc":8}}
 ```
 
 ### 工具列表验证
@@ -175,5 +176,6 @@ curl http://localhost:3099/health
 | `api_base` | string | ❌ | API 基地址，默认 `https://www.yuque.com/api/v2` |
 | `cookie` | string | ❌ | 浏览器 Cookie 字符串（回收站/上传/web_doc/mine 需要） |
 | `ctoken` | string | ❌ | 从 Cookie 中提取的 `yuque_ctoken` 值 |
+| `login` | string | ❌ | 语雀登录名（浏览器 Web API 请求的 `x-login` 头，部分接口需要） |
 | `toc_cache_ttl_minutes` | number | ❌ | TOC 缓存 TTL，默认 60 |
 
